@@ -101,7 +101,7 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
     try {
       const { token, maxAgeSec } = await auth.finishLogin(String(req.query.code ?? ''), String(req.query.state ?? ''));
       setSessionCookie(res, token, maxAgeSec, secure);
-      res.redirect('/campaign-agent');
+      res.redirect('/?view=campaign-agent');
     } catch (e) {
       const msg = e instanceof LoginError ? e.message : 'Không đăng nhập được.';
       res.status(e instanceof LoginError && e.code === 'not_invited' ? 403 : 400).send(msg);
@@ -299,7 +299,7 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
     if (!user || user.userId !== entry.ctx.userId) return res.status(403).send('Phiên đăng nhập không khớp người bắt đầu kết nối.');
     try {
       const s = await bookingService(runtime.app, entry.ctx).finishLogin(entry.channel, entry.accountId, { code: String(req.query.code ?? '') });
-      res.redirect(`/campaign-agent?channel=${encodeURIComponent(entry.channel)}&connected=${s.state === 'ok' ? '1' : '0'}`);
+      res.redirect(`/?view=campaign-agent&channel=${encodeURIComponent(entry.channel)}&connected=${s.state === 'ok' ? '1' : '0'}`);
     } catch (e) {
       res.status(400).send(e instanceof Error ? e.message : 'Không kết nối được.');
     }
