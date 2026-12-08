@@ -105,6 +105,7 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
       setSessionCookie(res, token, maxAgeSec, secure);
       res.redirect('/?view=campaign-agent');
     } catch (e) {
+      if (e instanceof LoginError && e.code === 'bad_state') return res.redirect('/?view=campaign-agent&login=expired');
       const msg = e instanceof LoginError ? e.message : 'Không đăng nhập được.';
       res.status(e instanceof LoginError && e.code === 'not_invited' ? 403 : 400).send(msg);
     }

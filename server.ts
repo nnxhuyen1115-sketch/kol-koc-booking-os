@@ -170,8 +170,13 @@ async function startServer() {
     const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
     const redirectUri = process.env.GOOGLE_REDIRECT_URI?.trim();
-    if (!code || !state || !gmailOAuthStates.has(state) || !clientId || !clientSecret || !redirectUri) {
-      return res.status(400).send('Google OAuth chưa hoàn tất: cần GOOGLE_CLIENT_SECRET thật trên server.');
+    if (!code || !state || !gmailOAuthStates.has(state)) {
+      // State không còn (server vừa khởi động lại, hoặc link đăng nhập đã dùng/hết hạn): quay về để đăng nhập lại.
+      console.warn('[google-callback] state không hợp lệ hoặc đã hết hạn — chuyển người dùng về đăng nhập lại.');
+      return res.redirect('/?view=campaign-agent&login=expired');
+    }
+    if (!clientId || !clientSecret || !redirectUri) {
+      return res.status(400).send('Google OAuth chưa cấu hình: thiếu GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET hoặc GOOGLE_REDIRECT_URI trên server.');
     }
     gmailOAuthStates.delete(state);
     try {

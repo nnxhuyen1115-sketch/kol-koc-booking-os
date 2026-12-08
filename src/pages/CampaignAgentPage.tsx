@@ -117,6 +117,7 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
   useEffect(() => {
     reloadMe();
     const q = new URLSearchParams(window.location.search);
+    if (q.get('login') === 'expired') toast.current('Phiên đăng nhập Google đã hết hạn', 'Server vừa khởi động lại hoặc link đã dùng. Bấm "Đăng nhập Google" lần nữa.', 'warning');
     if (q.get('connected') === '1') toast.current('Đã kết nối kênh', q.get('channel') ?? '', 'success');
     if (q.get('connected') === '0') toast.current('Chưa kết nối được kênh', q.get('channel') ?? '', 'warning');
     // eslint-disable-next-line react-hooks/exhaustive-deps
