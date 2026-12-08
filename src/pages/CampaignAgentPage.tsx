@@ -59,6 +59,11 @@ const STATUS_VI: Record<string, string> = {
   pending: 'Chờ liên hệ', contacted: 'Đã nhắn', replied: 'Đã trả lời', confirmed: 'Đồng ý', no_response: 'Không phản hồi', over_budget: 'Vượt ngân sách', declined: 'Từ chối'
 };
 
+const CAND_CLS: Record<string, string> = {
+  pending: 'bg-slate-100 text-slate-600', contacted: 'bg-sky-50 text-sky-700', replied: 'bg-amber-50 text-amber-700', confirmed: 'bg-emerald-50 text-emerald-700',
+  no_response: 'bg-slate-100 text-slate-500', over_budget: 'bg-rose-50 text-rose-700', declined: 'bg-rose-50 text-rose-700'
+};
+
 const fmtMoney = (n: number | null | undefined) =>
   n == null ? '—' : n >= 1e9 ? `${(n / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tỷ` : n >= 1e6 ? `${(n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}tr` : n.toLocaleString('vi-VN');
 const fmtNum = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('vi-VN'));
@@ -81,6 +86,17 @@ const btn = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs fon
 const primary = `${btn} bg-rose-600 text-white hover:bg-rose-700`;
 const secondary = `${btn} bg-white border border-slate-200 text-slate-700 hover:bg-slate-50`;
 const card = 'bg-white rounded-2xl border border-slate-200 p-4';
+const label = 'text-[11px] font-semibold text-slate-400 uppercase tracking-wider';
+const ROLE_VI: Record<string, string> = { owner: 'Chủ công ty', approver: 'Người duyệt', viewer: 'Người xem' };
+
+/** Nhãn trạng thái campaign: màu theo việc cần làm (vàng = chờ người, xanh dương = agent đang chạy, xanh lá = xong). */
+const statusBadge = (s: CampaignStatus): { text: string; cls: string } => {
+  const text = STEPS.find((x) => x.key === s)?.label ?? (s === 'APPROVED' ? 'Brief' : s);
+  if (s === 'SUGGESTED' || s === 'LIST_REVIEW') return { text: `Chờ duyệt${s === 'LIST_REVIEW' ? ' DS' : ''}`, cls: 'bg-amber-50 text-amber-700' };
+  if (s === 'APPROVED' || s === 'BRIEFING') return { text, cls: 'bg-violet-50 text-violet-700' };
+  if (s === 'RESEARCHING' || s === 'BOOKING') return { text, cls: 'bg-sky-50 text-sky-700' };
+  return { text, cls: 'bg-emerald-50 text-emerald-700' };
+};
 
 export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
   const toast = useRef(onShowToast);
@@ -97,6 +113,7 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
   const [busy, setBusy] = useState<string | null>(null);
   const [tab, setTab] = useState<'campaign' | 'company' | 'admin'>('campaign');
   const [creating, setCreating] = useState(false);
+  const [showAllNotes, setShowAllNotes] = useState(false);
 
   const tenant = me && me !== 'anon' ? me.tenants.find((t) => t.tenantId === tenantId) ?? null : null;
   const roles = tenant?.roles ?? [];
@@ -218,19 +235,30 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-3">
+      <header className="flex flex-wrap items-center gap-3">
         <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-violet-500 to-rose-500 text-white flex items-center justify-center shrink-0"><Bot className="w-5 h-5" /></div>
-        <div className="flex-1 min-w-[200px]">
+        <div className="flex-1 min-w-[220px]">
           <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">Campaign Agent</h1>
-          <p className="text-xs text-slate-500">Agent đề xuất, hỏi brief, research và nhắn mời; không gửi gì khi approver chưa duyệt danh sách.</p>
+          <p className="text-xs text-slate-500">Đề xuất → brief → research → duyệt danh sách → tự nhắn mời. Không gửi gì khi approver chưa duyệt.</p>
         </div>
-        <select className="text-xs border border-slate-200 rounded-xl px-2 py-1.5" value={tenant.tenantId} onChange={(e) => (e.target.value === '__new' ? setCreating(true) : setTenantId(e.target.value))}>
-          {me.tenants.map((t) => <option key={t.tenantId} value={t.tenantId}>{t.name}</option>)}
-          <option value="__new">+ {me.isPlatformAdmin ? 'Tạo công ty mới' : 'Đăng ký thêm công ty'}</option>
-        </select>
-        <span className="text-[11px] text-slate-500">{me.user.email} · {roles.join(', ')}</span>
-        <button className={secondary} onClick={logout}><LogOut className="w-3.5 h-3.5" /> Thoát</button>
-      </div>
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white pl-2.5 pr-1 py-1">
+            <Building2 className="w-3.5 h-3.5 text-slate-400" />
+            <select aria-label="Công ty" className="text-xs font-semibold text-slate-800 bg-transparent outline-none py-0.5 max-w-[180px]" value={tenant.tenantId} onChange={(e) => (e.target.value === '__new' ? setCreating(true) : setTenantId(e.target.value))}>
+              {me.tenants.map((t) => <option key={t.tenantId} value={t.tenantId}>{t.name}</option>)}
+              <option value="__new">+ {me.isPlatformAdmin ? 'Tạo công ty mới' : 'Đăng ký thêm công ty'}</option>
+            </select>
+          </label>
+          <div className="hidden sm:flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1" title={me.user.email}>
+            <span className="w-6 h-6 rounded-full bg-violet-100 text-violet-700 text-[10px] font-bold flex items-center justify-center">{(me.user.email[0] ?? '?').toUpperCase()}</span>
+            <span className="leading-tight">
+              <span className="block text-[11px] font-semibold text-slate-800 max-w-[170px] truncate">{me.user.email}</span>
+              <span className="block text-[10px] text-slate-400">{roles.map((r) => ROLE_VI[r] ?? r).join(' · ')}{me.isPlatformAdmin ? ' · QT nền tảng' : ''}</span>
+            </span>
+          </div>
+          <button className={`${secondary} px-2`} onClick={logout} title="Đăng xuất" aria-label="Đăng xuất"><LogOut className="w-3.5 h-3.5" /></button>
+        </div>
+      </header>
 
       <nav className="flex gap-1 border-b border-slate-200">
         {([['campaign', 'Campaign', Bot], ['company', 'Công ty', Building2], ...(me.isPlatformAdmin ? [['admin', 'Quản trị nền tảng', Shield]] : [])] as Array<[typeof tab, string, typeof Bot]>).map(([k, label, Icon]) => (
@@ -244,59 +272,83 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
       {tab === 'campaign' && (<>
 
       {openNotes.length > 0 && (
-        <div className="space-y-2">
-          {openNotes.map((n) => (
-            <div key={n.id} className={`flex items-start gap-2 rounded-xl border p-3 text-xs ${n.level === 'error' ? 'border-rose-200 bg-rose-50 text-rose-800' : n.level === 'info' ? 'border-sky-200 bg-sky-50 text-sky-900' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
-              {n.kind === 'booking.reply' ? <MessageCircle className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
-              <span className="flex-1">
+        <section className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h2 className={label}>Thông báo ({openNotes.length})</h2>
+            {canWrite && openNotes.some((n) => n.level === 'info') && (
+              <button className="text-[11px] text-slate-500 hover:text-slate-800 underline" onClick={() => run('note', () => Promise.all(openNotes.filter((n) => n.level === 'info').map((n) => post(`${T}/notifications/${n.id}/resolve`))))}>Đã xem tất cả phản hồi</button>
+            )}
+          </div>
+          {(showAllNotes ? openNotes : openNotes.slice(0, 3)).map((n) => (
+            <div key={n.id} className={`flex flex-wrap sm:flex-nowrap items-start gap-2 rounded-xl border px-3 py-2 text-xs ${n.level === 'error' ? 'border-rose-200 bg-rose-50 text-rose-800' : n.level === 'info' ? 'border-sky-200 bg-sky-50 text-sky-900' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+              {n.kind === 'booking.reply' ? <MessageCircle className="w-4 h-4 shrink-0 mt-0.5" /> : <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />}
+              <span className="flex-1 min-w-0">
                 {n.message}
                 <span className="block text-[10px] opacity-60 mt-0.5">{new Date(n.createdAt).toLocaleString('vi-VN')}</span>
               </span>
-              {n.campaignId && n.campaignId !== selectedId && <button className="underline" onClick={() => setSelectedId(n.campaignId)}>Xem campaign</button>}
-              {canWrite && <button className="underline" onClick={() => run('note', () => post(`${T}/notifications/${n.id}/resolve`))}>{n.level === 'info' ? 'Đã xem' : 'Đã xử lý'}</button>}
+              <span className="flex shrink-0 gap-3 w-full sm:w-auto justify-end">
+                {n.campaignId && n.campaignId !== selectedId && <button className="font-semibold underline" onClick={() => setSelectedId(n.campaignId)}>Xem</button>}
+                {canWrite && <button className="underline opacity-70 hover:opacity-100" onClick={() => run('note', () => post(`${T}/notifications/${n.id}/resolve`))}>{n.level === 'info' ? 'Đã xem' : 'Đã xử lý'}</button>}
+              </span>
             </div>
           ))}
-        </div>
+          {openNotes.length > 3 && (
+            <button className="text-[11px] text-slate-500 hover:text-slate-800" onClick={() => setShowAllNotes((v) => !v)}>{showAllNotes ? 'Thu gọn' : `Xem thêm ${openNotes.length - 3} thông báo`}</button>
+          )}
+        </section>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-[270px_1fr] gap-4">
-        <aside className="space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-4 items-start">
+        <aside className="space-y-4 lg:sticky lg:top-4">
           <section className={card}>
-            <h2 className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Agent đề xuất</h2>
+            <div className="flex items-center justify-between mb-2">
+              <h2 className={label}>Campaign của công ty</h2>
+              <span className="text-[11px] text-slate-400">{campaigns.length}</span>
+            </div>
+            {campaigns.length === 0 && <p className="text-xs text-slate-400">Chưa có campaign. Tạo từ gợi ý bên dưới.</p>}
+            <div className="space-y-1">
+              {campaigns.map((c) => {
+                const badge = statusBadge(c.status);
+                return (
+                  <button key={c.id} onClick={() => setSelectedId(c.id)} className={`w-full text-left rounded-xl px-2.5 py-2 text-xs flex items-center gap-2 ${c.id === selectedId ? 'bg-rose-50 ring-1 ring-rose-200' : 'hover:bg-slate-50'}`}>
+                    <span className="flex-1 min-w-0">
+                      <span className={`block font-semibold truncate ${c.id === selectedId ? 'text-rose-700' : 'text-slate-800'}`}>{c.name}</span>
+                      <span className="block text-[10px] text-slate-400">{c.period.start} → {c.period.end}</span>
+                    </span>
+                    <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${badge.cls}`}>{badge.text}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className={card}>
+            <h2 className={`${label} mb-2`}>Gợi ý từ agent</h2>
             {suggestions.length === 0 && <p className="text-xs text-slate-400">Không có mốc nào trong 45 ngày tới.</p>}
-            <div className="space-y-2">
+            <div className="divide-y divide-slate-100">
               {suggestions.map((s) => (
-                <div key={s.eventKey} className="rounded-xl border border-violet-100 bg-violet-50/50 p-2.5">
-                  <div className="text-xs font-semibold text-slate-900">{s.name}</div>
-                  <div className="text-[11px] text-slate-500">Liên hệ {s.plan.plannedContactCount} → {s.plan.expectedConfirmed.min}–{s.plan.expectedConfirmed.max} confirmed</div>
+                <div key={s.eventKey} className="flex items-center gap-2 py-2 first:pt-0 last:pb-0">
+                  <div className="flex-1 min-w-0">
+                    <div className="text-xs font-semibold text-slate-800 truncate">{s.name}</div>
+                    <div className="text-[10px] text-slate-500">Liên hệ {s.plan.plannedContactCount} → {s.plan.expectedConfirmed.min}–{s.plan.expectedConfirmed.max} đồng ý</div>
+                  </div>
                   {canWrite && (
-                    <button className={`${secondary} mt-2 w-full justify-center`} disabled={!!busy}
+                    <button className={`${secondary} px-2 py-1`} disabled={!!busy} title="Tạo campaign từ gợi ý này"
                       onClick={() => run('create', () => post<Campaign>(`${T}/campaigns`, { eventKey: s.eventKey })).then((c) => c && setSelectedId(c.id))}>
-                      Tạo đề xuất <ChevronRight className="w-3.5 h-3.5" />
+                      Tạo <ChevronRight className="w-3 h-3" />
                     </button>
                   )}
                 </div>
               ))}
             </div>
           </section>
-          <section className={card}>
-            <h2 className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Campaign</h2>
-            {campaigns.length === 0 && <p className="text-xs text-slate-400">Chưa có campaign.</p>}
-            <div className="space-y-1">
-              {campaigns.map((c) => (
-                <button key={c.id} onClick={() => setSelectedId(c.id)} className={`w-full text-left rounded-xl px-2.5 py-2 text-xs ${c.id === selectedId ? 'bg-rose-50 text-rose-700' : 'hover:bg-slate-50 text-slate-700'}`}>
-                  <div className="font-semibold">{c.name}</div>
-                  <div className="text-[11px] text-slate-400">{STEPS.find((x) => x.key === c.status)?.label ?? c.status}</div>
-                </button>
-              ))}
-            </div>
-          </section>
+
           <ChannelsPanel T={T} channels={channels} isOwner={isOwner} busy={busy} run={run} />
         </aside>
 
-        <main>
+        <main className="min-w-0">
           {!detail ? (
-            <div className={`${card} text-sm text-slate-400`}>Chọn một campaign hoặc tạo từ đề xuất.</div>
+            <Overview campaigns={campaigns} channels={channels} canWrite={canWrite} isApprover={isApprover} onOpen={setSelectedId} onCompany={() => setTab('company')} />
           ) : (
             <CampaignView key={detail.campaign.id} T={T} detail={detail} isApprover={isApprover} canWrite={canWrite} busy={busy} run={run} />
           )}
@@ -493,6 +545,13 @@ const CompanyPanel: React.FC<{ T: string; isOwner: boolean; myUserId: string; to
 
 type Run = <R>(label: string, fn: () => Promise<R>, ok?: string) => Promise<R | undefined>;
 
+const channelState = (ch: ChannelInfo) => {
+  const acc = ch.accounts.find((a) => a.accountId === 'main') ?? ch.accounts[0];
+  const paused = Boolean(acc && acc.status !== 'active');
+  const ready = !paused && ch.installed && (acc?.hasSession || ch.loginKind === 'none');
+  return { acc, paused, ready };
+};
+
 const ChannelsPanel: React.FC<{ T: string; channels: ChannelInfo[]; isOwner: boolean; busy: string | null; run: Run }> = ({ T, channels, isOwner, busy, run }) => {
   const [pending, setPending] = useState<string | null>(null);
   const C = (ch: string) => `${T}/channels/${encodeURIComponent(ch)}`;
@@ -505,40 +564,116 @@ const ChannelsPanel: React.FC<{ T: string; channels: ChannelInfo[]; isOwner: boo
       alert(r.instructions);
     }
   };
+  const readyCount = channels.filter((ch) => channelState(ch).ready).length;
   return (
     <section className={card}>
-      <h2 className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Kênh liên hệ</h2>
-      <div className="space-y-2">
+      <div className="flex items-center justify-between mb-2">
+        <h2 className={label}>Kênh liên hệ</h2>
+        <span className="text-[11px] text-slate-400">{readyCount}/{channels.length} sẵn sàng</span>
+      </div>
+      <div className="divide-y divide-slate-100">
         {channels.map((ch) => {
-          const acc = ch.accounts.find((a) => a.accountId === 'main') ?? ch.accounts[0];
-          const paused = acc && acc.status !== 'active';
+          const { acc, paused, ready } = channelState(ch);
+          const dot = !ch.installed ? 'bg-slate-300' : paused ? 'bg-rose-500' : ready ? 'bg-emerald-500' : 'bg-amber-400';
+          const text = !ch.installed ? 'chưa cài' : paused ? 'đang dừng' : ready ? 'sẵn sàng' : 'chưa đăng nhập';
           return (
-            <div key={ch.channel} className="rounded-xl border border-slate-100 p-2.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-slate-800">{ch.displayName}</span>
-                <span className={!ch.installed ? 'text-slate-400' : paused ? 'text-rose-600' : acc?.hasSession || ch.loginKind === 'none' ? 'text-emerald-600' : 'text-amber-600'}>
-                  {!ch.installed ? 'chưa cài' : paused ? 'đang dừng' : acc?.hasSession || ch.loginKind === 'none' ? 'sẵn sàng' : 'chưa đăng nhập'}
+            <div key={ch.channel} className="py-2 first:pt-0 last:pb-0 text-xs">
+              <div className="flex items-center gap-2">
+                <span className={`w-2 h-2 rounded-full shrink-0 ${dot}`} />
+                <span className="flex-1 min-w-0">
+                  <span className="block font-semibold text-slate-800 truncate">{ch.displayName.replace(/ \(trình duyệt\)$/, '')}</span>
+                  <span className={`block text-[10px] ${paused ? 'text-rose-600' : ready ? 'text-emerald-600' : 'text-slate-400'}`}>{text}</span>
                 </span>
+                {isOwner && ch.installed && pending !== ch.channel && (
+                  paused
+                    ? <button className={`${secondary} px-2 py-1`} disabled={!!busy} onClick={() => run('resume', () => post(`${C(ch.channel)}/resume`), 'Đã mở lại kênh')}>Mở lại</button>
+                    : ch.loginKind !== 'none' && (
+                        ready
+                          ? <button className="text-[10px] text-slate-400 hover:text-slate-700 underline" disabled={!!busy} onClick={() => start(ch)}>Kết nối lại</button>
+                          : <button className={`${secondary} px-2 py-1`} disabled={!!busy} onClick={() => start(ch)}><LogIn className="w-3 h-3" /> Kết nối</button>
+                      )
+                )}
               </div>
-              {paused && <p className="text-[11px] text-rose-600 mt-1">{acc.pauseReason}</p>}
-              {isOwner && ch.installed && (
-                <div className="flex flex-wrap gap-1.5 mt-2">
-                  {ch.loginKind !== 'none' && pending !== ch.channel && <button className={secondary} disabled={!!busy} onClick={() => start(ch)}><LogIn className="w-3 h-3" /> Đăng nhập</button>}
-                  {pending === ch.channel && (
-                    <>
-                      <button className={primary} disabled={!!busy} onClick={() => run('finish', () => post<{ state: string; detail?: string }>(`${C(ch.channel)}/login/finish`)).then((s) => { if (s?.state === 'ok') setPending(null); else if (s) alert(s.detail ?? 'Chưa đăng nhập xong.'); })}>Tôi đã đăng nhập xong</button>
-                      <button className={secondary} onClick={() => run('cancel', () => post(`${C(ch.channel)}/login/cancel`)).then(() => setPending(null))}>Hủy</button>
-                    </>
-                  )}
-                  {paused && <button className={secondary} disabled={!!busy} onClick={() => run('resume', () => post(`${C(ch.channel)}/resume`), 'Đã mở lại kênh')}>Mở lại</button>}
+              {paused && acc?.pauseReason && <p className="text-[10px] text-rose-600 mt-1 ml-4">{acc.pauseReason}</p>}
+              {pending === ch.channel && (
+                <div className="flex flex-wrap gap-1.5 mt-2 ml-4">
+                  <button className={`${primary} px-2 py-1`} disabled={!!busy} onClick={() => run('finish', () => post<{ state: string; detail?: string }>(`${C(ch.channel)}/login/finish`)).then((s) => { if (s?.state === 'ok') setPending(null); else if (s) alert(s.detail ?? 'Chưa đăng nhập xong.'); })}>Tôi đã đăng nhập xong</button>
+                  <button className={`${secondary} px-2 py-1`} onClick={() => run('cancel', () => post(`${C(ch.channel)}/login/cancel`)).then(() => setPending(null))}>Hủy</button>
                 </div>
               )}
             </div>
           );
         })}
       </div>
-      <p className="text-[10px] text-slate-400 mt-2">Bạn tự đăng nhập trong cửa sổ được mở; agent không nhập mật khẩu/OTP và không vượt captcha.</p>
+      <p className="text-[10px] text-slate-400 mt-3 leading-snug">Bạn tự đăng nhập trong cửa sổ được mở; agent không nhập mật khẩu/OTP và không vượt captcha.</p>
     </section>
+  );
+};
+
+/** Màn hình khi chưa chọn campaign: việc cần làm ngay + số liệu nhanh + quy trình. */
+const Overview: React.FC<{ campaigns: Campaign[]; channels: ChannelInfo[]; canWrite: boolean; isApprover: boolean; onOpen: (id: string) => void; onCompany: () => void }> = ({ campaigns, channels, canWrite, isApprover, onOpen, onCompany }) => {
+  const by = (...st: CampaignStatus[]) => campaigns.filter((c) => st.includes(c.status));
+  const ready = channels.filter((ch) => channelState(ch).ready).length;
+  const todos: Array<{ text: string; action: string; onClick: () => void }> = [];
+  if (isApprover) for (const c of by('SUGGESTED')) todos.push({ text: `Duyệt đề xuất "${c.name}"`, action: 'Mở', onClick: () => onOpen(c.id) });
+  if (isApprover) for (const c of by('LIST_REVIEW')) todos.push({ text: `Duyệt danh sách KOC của "${c.name}"`, action: 'Mở', onClick: () => onOpen(c.id) });
+  if (canWrite) for (const c of by('APPROVED', 'BRIEFING')) todos.push({ text: `Điền brief cho "${c.name}"`, action: 'Mở', onClick: () => onOpen(c.id) });
+  if (ready === 0 && channels.length) todos.push({ text: 'Chưa có kênh nào kết nối — agent chưa nhắn được ai. Kết nối Gmail, Zalo hoặc TikTok ở cột trái.', action: '', onClick: () => undefined });
+  const stats: Array<[string, number | string]> = [
+    ['Campaign', campaigns.length],
+    ['Đang booking', by('BOOKING').length],
+    ['Đã xong', by('DONE').length],
+    ['Kênh sẵn sàng', `${ready}/${channels.length}`]
+  ];
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {stats.map(([k, v]) => (
+          <div key={k} className={`${card} py-3`}>
+            <div className="text-[11px] text-slate-500">{k}</div>
+            <div className="text-xl font-bold text-slate-900 tabular-nums">{v}</div>
+          </div>
+        ))}
+      </div>
+      <section className={card}>
+        <h2 className={`${label} mb-2`}>Việc cần làm</h2>
+        {todos.length === 0 ? (
+          <p className="text-xs text-slate-500">Không có việc nào đang chờ bạn. Chọn một campaign ở cột trái để xem chi tiết.</p>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {todos.map((t, i) => (
+              <li key={i} className="flex items-center gap-2 py-2 first:pt-0 last:pb-0 text-xs text-slate-700">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
+                <span className="flex-1">{t.text}</span>
+                {t.action && <button className={`${secondary} px-2 py-1`} onClick={t.onClick}>{t.action} <ChevronRight className="w-3 h-3" /></button>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className={card}>
+        <h2 className={`${label} mb-3`}>Quy trình một campaign</h2>
+        <ol className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {[
+            ['Đề xuất', 'Agent gợi ý theo mốc sale/lễ; approver duyệt.'],
+            ['Brief', 'Điền tiêu chí KOC, ngân sách, sản phẩm, hạn air.'],
+            ['Research', 'Tìm KOC từ danh sách công ty (tab Công ty) và các nguồn đã bật.'],
+            ['Duyệt danh sách', 'Approver chọn ai được nhắn. Chưa duyệt thì không gửi gì.'],
+            ['Booking', 'Agent tự nhắn mời, nhắc lại, đọc phản hồi và báo ở đây.'],
+            ['Xong', 'Đủ số người đồng ý hoặc hết người để liên hệ.']
+          ].map(([t, d], i) => (
+            <li key={t} className="flex gap-2.5">
+              <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-600 text-[11px] font-bold flex items-center justify-center shrink-0">{i + 1}</span>
+              <span>
+                <span className="block text-xs font-semibold text-slate-800">{t}</span>
+                <span className="block text-[11px] text-slate-500 leading-snug">{d}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+        <button className="mt-3 text-[11px] text-rose-600 hover:underline" onClick={onCompany}>Nhập danh sách KOC của công ty →</button>
+      </section>
+    </div>
   );
 };
 
@@ -559,11 +694,21 @@ const CampaignView: React.FC<{ T: string; detail: CampaignDetail; isApprover: bo
             <div className="text-[11px] text-slate-400">Drop {pct(c.dropRate.min)}–{pct(c.dropRate.max)} ({c.dropRate.source === 'tenant-history' ? `lịch sử công ty, ${c.dropRate.sample} người` : 'cấu hình'})</div>
           </div>
         </div>
-        <ol className="flex flex-wrap gap-1 mt-3">
-          {STEPS.map((s) => {
+        <ol className="flex items-center mt-4">
+          {STEPS.map((s, i) => {
             const done = ORDER.indexOf(s.key) < idx;
             const cur = s.key === c.status || (c.status === 'APPROVED' && s.key === 'BRIEFING');
-            return <li key={s.key} className={`px-2 py-1 rounded-lg text-[11px] font-semibold ${cur ? 'bg-rose-600 text-white' : done ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-50 text-slate-400'}`}>{done && <Check className="inline w-3 h-3 mr-0.5" />}{s.label}</li>;
+            return (
+              <li key={s.key} className={`flex items-center ${i < STEPS.length - 1 ? 'flex-1' : ''}`}>
+                <span className="flex flex-col items-center gap-1 min-w-[56px]">
+                  <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${cur ? 'bg-rose-600 text-white ring-4 ring-rose-100' : done ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-400'}`}>
+                    {done ? <Check className="w-3.5 h-3.5" /> : i + 1}
+                  </span>
+                  <span className={`text-[10px] font-semibold whitespace-nowrap ${cur ? 'text-rose-700' : done ? 'text-emerald-700' : 'text-slate-400'}`}>{s.label}</span>
+                </span>
+                {i < STEPS.length - 1 && <span className={`flex-1 h-0.5 mb-4 rounded ${done ? 'bg-emerald-300' : 'bg-slate-100'}`} />}
+              </li>
+            );
           })}
         </ol>
       </div>
@@ -691,12 +836,27 @@ const BookingView: React.FC<{ U: string; isApprover: boolean; canWrite: boolean;
   return (
     <div className="space-y-4">
       <div className={`${card} space-y-3`}>
-        <div className="flex flex-wrap gap-4 text-xs text-slate-600">
-          <span>Chế độ: <b>{b?.mode === 'full' ? 'toàn bộ' : 'chạy thử'}</b></span>
-          <span>Tự động gửi: <b className={b?.autoRun ? 'text-emerald-600' : 'text-slate-500'}>{b?.autoRun ? 'đang bật' : 'tắt'}</b></span>
-          <span>Đồng ý <b className="text-emerald-600">{counts.confirmed ?? 0}</b> / mục tiêu {st.campaign.targetConfirmed}</span>
-          <span>Drop thực tế: <b>{pct(st.dropStats.dropRate)}</b> ({st.dropStats.finished} đã kết thúc)</span>
-          <span>Job: {st.jobs.queued} chờ · {st.jobs.running} chạy · {st.jobs.failed} lỗi</span>
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <span className={`rounded-md px-2 py-0.5 font-semibold ${b?.mode === 'full' ? 'bg-violet-50 text-violet-700' : 'bg-slate-100 text-slate-600'}`}>{b?.mode === 'full' ? 'Chạy toàn bộ' : `Chạy thử`}</span>
+          <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold ${b?.autoRun ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${b?.autoRun ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />{b?.autoRun ? 'Tự động gửi đang bật' : 'Tự động gửi đang tắt'}
+          </span>
+          {st.jobs.failed > 0 && <span className="rounded-md px-2 py-0.5 font-semibold bg-rose-50 text-rose-700">{st.jobs.failed} job lỗi</span>}
+          {(st.jobs.queued > 0 || st.jobs.running > 0) && <span className="text-slate-400">Đang xử lý {st.jobs.queued + st.jobs.running} việc…</span>}
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {([
+            ['Đồng ý', `${counts.confirmed ?? 0}`, `/ ${st.campaign.targetConfirmed} mục tiêu`, 'text-emerald-600'],
+            ['Đã nhắn', `${st.candidates.filter((x) => x.status !== 'pending').length}`, `/ ${st.candidates.length} được duyệt`, 'text-slate-900'],
+            ['Cần xử lý', `${needHuman.length}`, 'phản hồi chờ người', needHuman.length ? 'text-amber-600' : 'text-slate-900'],
+            ['Drop thực tế', pct(st.dropStats.dropRate), `${st.dropStats.finished} người đã kết thúc`, 'text-slate-900']
+          ] as const).map(([k, v, sub, cls]) => (
+            <div key={k} className="rounded-xl bg-slate-50 px-3 py-2">
+              <div className="text-[10px] text-slate-500">{k}</div>
+              <div className={`text-lg font-bold tabular-nums ${cls}`}>{v}</div>
+              <div className="text-[10px] text-slate-400">{sub}</div>
+            </div>
+          ))}
         </div>
         {canWrite && st.campaign.status === 'BOOKING' && (
           <div className="flex flex-wrap gap-2">
@@ -729,8 +889,8 @@ const BookingView: React.FC<{ U: string; isApprover: boolean; canWrite: boolean;
             {st.candidates.map((x) => (
               <tr key={x.id} className="border-t border-slate-100">
                 <td className="py-1.5 font-semibold text-slate-800">{x.creator.displayName}</td>
-                <td>{STATUS_VI[x.status] ?? x.status}{x.attempts.some((a) => a.status === 'failed') && <X className="inline w-3 h-3 text-rose-500 ml-1" />}</td>
-                <td>{x.contactChannel ?? '—'}</td>
+                <td><span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${CAND_CLS[x.status] ?? 'bg-slate-100 text-slate-600'}`}>{STATUS_VI[x.status] ?? x.status}</span>{x.attempts.some((a) => a.status === 'failed') && <X className="inline w-3 h-3 text-rose-500 ml-1" />}</td>
+                <td className="capitalize">{x.contactChannel ?? '—'}</td>
                 <td>{fmtMoney(x.quotedPriceVnd)}</td>
                 <td>{x.followUpCount}</td>
                 <td className="text-[11px] text-slate-500 max-w-[260px] truncate">{x.lastReply ?? ''}</td>
