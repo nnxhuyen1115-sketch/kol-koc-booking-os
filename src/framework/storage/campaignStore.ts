@@ -297,6 +297,18 @@ export const campaignRepo = (db: Db, tenantId: string) => {
         }>
       ).map(rowToAttempt);
     },
+    /** Số tin đã gửi + tin cũ nhất trong cửa sổ, trên một kênh của tenant (mọi campaign) — rate limit theo (tenant, kênh). */
+    sentWindow(channel: string, now: Date) {
+      const q = (sinceMs: number) =>
+        db
+          .prepare(
+            "SELECT COUNT(*) AS n, MIN(sent_at) AS oldest FROM booking_attempts WHERE tenant_id = ? AND channel = ? AND sent_at IS NOT NULL AND sent_at >= ? AND status IN ('sent', 'replied')"
+          )
+          .get(tenantId, channel, new Date(now.getTime() - sinceMs).toISOString()) as { n: number; oldest: string | null };
+      const h = q(3_600_000);
+      const d = q(24 * 3_600_000);
+      return { lastHour: Number(h.n), lastDay: Number(d.n), oldestInHour: h.oldest, oldestInDay: d.oldest };
+    },
     /** Số tin đã gửi trên một kênh của tenant kể từ mốc thời gian — dùng cho rate limit theo (tenant, kênh). */
     countSentSince(channel: string, sinceIso: string): number {
       const r = db

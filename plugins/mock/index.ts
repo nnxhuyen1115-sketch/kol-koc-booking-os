@@ -87,17 +87,22 @@ export interface MockChannelOptions {
   failAt?: Record<number, 'session' | 'recipient' | 'transient'>;
   /** Phản hồi giả: threadKey → nội dung. */
   replies?: Record<string, string>;
+  /** Địa chỉ không dùng kênh này (ném RecipientUnavailableError). */
+  unavailable?: string[];
 }
 
 export const createMockChannelAdapter = (opts: MockChannelOptions = {}) => {
   const id = opts.id ?? 'mock-chat';
   const sent: Array<{ tenantId: string; accountId: string; message: OutboundMessage; result: SentMessage }> = [];
-  let sessionState: SessionStatus['state'] = opts.session ?? 'ok';
+  // Phiên theo từng tenant (giống thực tế: mỗi tenant đăng nhập tài khoản riêng).
+  const sessions = new Map<string, SessionStatus['state']>();
+  const sessionOf = (tenantId: string) => sessions.get(tenantId) ?? opts.session ?? 'ok';
+  const unavailable = new Set(opts.unavailable ?? []);
   const replies = { ...(opts.replies ?? {}) };
   let n = 0;
   const adapter: ChannelAdapter & {
     sent: typeof sent;
-    setSession(state: SessionStatus['state']): void;
+    setSession(state: SessionStatus['state'], tenantId?: string): void;
     addReply(threadKey: string, text: string): void;
   } = {
     id,
@@ -105,28 +110,33 @@ export const createMockChannelAdapter = (opts: MockChannelOptions = {}) => {
     displayName: `Kênh giả lập ${id}`,
     addressKind: opts.addressKind ?? 'phone',
     sent,
-    setSession: (s) => {
-      sessionState = s;
+    setSession: (s, tenantId) => {
+      if (tenantId) sessions.set(tenantId, s);
+      else {
+        sessions.clear();
+        opts.session = s;
+      }
     },
     addReply: (threadKey, text) => {
       replies[threadKey] = text;
     },
-    async checkSession(_ctx: PluginContext, _account: ChannelAccount) {
-      return { state: sessionState };
+    async checkSession(ctx: PluginContext, _account: ChannelAccount) {
+      return { state: sessionOf(ctx.tenantId) };
     },
     async send(ctx: PluginContext, account: ChannelAccount, message: OutboundMessage) {
-      if (sessionState !== 'ok') throw new SessionExpiredError('Phiên giả lập đã hết hạn.', id);
+      if (sessionOf(ctx.tenantId) !== 'ok') throw new SessionExpiredError('Phiên giả lập đã hết hạn.', id);
+      if (unavailable.has(message.recipient.address)) throw new RecipientUnavailableError('Người nhận không dùng kênh này.', id);
       n++;
       const fail = opts.failAt?.[n];
       if (fail === 'session') {
-        sessionState = 'expired';
+        sessions.set(ctx.tenantId, 'expired');
         throw new SessionExpiredError('Phiên giả lập bị đăng xuất.', id);
       }
       if (fail === 'recipient') throw new RecipientUnavailableError('Người nhận không dùng kênh này.', id);
       if (fail === 'transient') throw new TransientPluginError('Mạng chập chờn.', id);
       const result: SentMessage = {
         externalId: `msg-${n}`,
-        threadKey: `${id}:${message.recipient.address}`,
+        threadKey: `${id}:${ctx.tenantId}:${message.recipient.address}`,
         sentAt: ctx.now().toISOString()
       };
       sent.push({ tenantId: ctx.tenantId, accountId: account.accountId, message, result });
