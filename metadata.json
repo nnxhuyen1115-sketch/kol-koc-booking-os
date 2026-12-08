@@ -1,0 +1,6 @@
+{
+  "name": "KOL/KOC Booking OS",
+  "description": "Nền tảng quản lý và tự động hóa booking KOL/KOC đa thương hiệu (Multi-tenant AI Creator Relationship Management)",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
