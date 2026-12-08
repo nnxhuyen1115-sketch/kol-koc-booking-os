@@ -32,8 +32,30 @@ export interface Campaign {
   plannedContactCount: number;
   status: CampaignStatus;
   history: StatusEvent[];
+  booking?: BookingState;
   createdAt: string;
   updatedAt: string;
+}
+
+export type ChannelBlockKind = 'session' | 'restricted' | 'error';
+
+export interface BookingAlert {
+  at: string;
+  level: 'info' | 'warning' | 'error';
+  channel?: Channel;
+  message: string;
+}
+
+/** Trạng thái chạy booking; lưu cùng campaign để resume. */
+export interface BookingState {
+  /** trial: chỉ gửi cho N người đầu; full: user đã cho chạy cả danh sách. */
+  mode: 'trial' | 'full';
+  fullRunApprovedAt: string | null;
+  /** Kênh bị dừng; kênh 'session' chỉ mở lại khi user đăng nhập lại. */
+  channelBlocks: Partial<Record<Channel, { kind: ChannelBlockKind; reason: string; at: string }>>;
+  consecutiveErrors: Partial<Record<Channel, number>>;
+  lastRepliesCheckedAt: Partial<Record<Channel, string>>;
+  alerts: BookingAlert[];
 }
 
 export type CollaborationType = 'paid' | 'commission' | 'gifting';
@@ -115,6 +137,11 @@ export interface Candidate {
   quotedPrice: number | null;
   followUpCount: number;
   lastContactedAt: string | null;
+  /** Kênh đã gửi lời mời thành công (follow-up đi cùng kênh). */
+  contactChannel?: Channel | null;
+  lastReply?: string | null;
+  /** Phản hồi cần người xử lý (hỏi thêm, không xác định được). */
+  needsHuman?: boolean;
 }
 
 export type AttemptStatus = 'queued' | 'sent' | 'failed' | 'replied';
@@ -129,7 +156,11 @@ export interface BookingAttempt {
   status: AttemptStatus;
   /** Khóa chống gửi trùng: campaign + kol + kênh + sequence. */
   idempotencyKey: string;
+  /** Số điện thoại Zalo / email / TikTok handle. */
+  recipient: string;
   message: string;
+  externalId: string | null;
+  threadId: string | null;
   sentAt: string | null;
   repliedAt: string | null;
   error: string | null;
