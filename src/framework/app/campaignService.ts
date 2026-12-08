@@ -9,7 +9,8 @@ import type { BriefQuestionConfig, TenantConfig } from '../core/config/tenantCon
 import type { PluginRegistry } from '../core/plugins/registry';
 import { assertCan, type TenantContext } from '../core/tenancy/roles';
 import { campaignRepo } from '../storage/campaignStore';
-import type { Db } from '../storage/db';
+import { checkpointRepo } from '../storage/checkpointStore';
+import { tx, type Db } from '../storage/db';
 import { createPluginContext, type PluginContextDeps } from '../storage/pluginContext';
 import { templateRepo } from '../storage/templateStore';
 import { tenantScope } from '../storage/tenantStore';
@@ -135,8 +136,11 @@ export const campaignService = (deps: AppDeps, actor: TenantContext) => {
     /** Checkpoint 1 — duyệt đề xuất: CHỈ approver. SUGGESTED → APPROVED → BRIEFING. */
     approveSuggestion(campaignId: string): Campaign {
       assertCan(actor, 'checkpoint.approve');
-      repo.transition(campaignId, 'APPROVED', { actorUserId: actor.userId, note: 'Duyệt đề xuất campaign' });
-      return repo.transition(campaignId, 'BRIEFING', { actorUserId: actor.userId });
+      return tx(deps.db, () => {
+        repo.transition(campaignId, 'APPROVED', { actorUserId: actor.userId, note: 'Duyệt đề xuất campaign' });
+        checkpointRepo(deps.db, actor.tenantId).record({ campaignId, checkpoint: 'suggestion', decision: 'approved', actorUserId: actor.userId, actorRoles: actor.roles, note: null, snapshot: null });
+        return repo.transition(campaignId, 'BRIEFING', { actorUserId: actor.userId });
+      });
     },
 
     // ---------- Brief ----------

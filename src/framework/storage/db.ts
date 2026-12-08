@@ -174,6 +174,25 @@ const MIGRATIONS: string[] = [
     updated_by  TEXT,
     PRIMARY KEY (tenant_id, template_id)
   );
+  `,
+  // Quyết định ở checkpoint (ai duyệt, lúc nào, với vai trò gì, duyệt danh sách nào). Engine booking
+  // kiểm tra bảng này trước khi gửi bất kỳ tin nào.
+  `
+  CREATE TABLE checkpoint_decisions (
+    tenant_id     TEXT NOT NULL,
+    decision_id   TEXT NOT NULL,
+    campaign_id   TEXT NOT NULL,
+    checkpoint    TEXT NOT NULL CHECK (checkpoint IN ('suggestion', 'list', 'full_run')),
+    decision      TEXT NOT NULL CHECK (decision IN ('approved', 'rejected')),
+    actor_user_id TEXT NOT NULL,
+    actor_roles   TEXT NOT NULL,
+    note          TEXT,
+    snapshot      TEXT,
+    at            TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, decision_id),
+    FOREIGN KEY (tenant_id, campaign_id) REFERENCES campaigns(tenant_id, campaign_id)
+  );
+  CREATE INDEX checkpoint_c ON checkpoint_decisions(tenant_id, campaign_id, checkpoint, at);
   `
 ];
 

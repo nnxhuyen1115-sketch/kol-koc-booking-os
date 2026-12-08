@@ -8,6 +8,7 @@ import type { Db } from '../../src/framework/storage/db';
 import { LoginError, parseCookies, SESSION_COOKIE, type FrameworkAuth } from './auth';
 import type { FrameworkRuntime } from './bootstrap';
 import { campaignService, StateError } from '../../src/framework/app/campaignService';
+import { ResearchFailedError, researchService } from '../../src/framework/app/researchService';
 import { InvalidTransitionError } from '../../src/framework/core/campaign/stateMachine';
 import { ConflictError, NotFoundError } from '../../src/framework/storage/campaignStore';
 import { TemplateValidationError } from '../../src/framework/storage/templateStore';
@@ -35,6 +36,7 @@ export const sendError = (res: Response, e: unknown) => {
   if (e instanceof TemplateValidationError) return res.status(400).json({ message: 'Template không hợp lệ.', errors: e.errors });
   if (e instanceof NotFoundError) return res.status(404).json({ message: e.message });
   if (e instanceof StateError || e instanceof ConflictError || e instanceof InvalidTransitionError) return res.status(409).json({ message: e.message });
+  if (e instanceof ResearchFailedError) return res.status(e.retryable ? 503 : 502).json({ message: e.message, retryable: e.retryable });
   if (e instanceof KeyringUnavailableError) return res.status(503).json({ message: e.message });
   if (e instanceof PluginNotAvailableError) return res.status(409).json({ message: e.message, missing: e.missing });
   const message = e instanceof Error ? e.message : 'Lỗi không xác định.';
@@ -234,6 +236,30 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
       }
     }
   );
+
+  // ---------- Research + checkpoint danh sách ----------
+  const rsvc = (req: FrameworkRequest) => researchService(runtime.app, req.fwTenant!);
+  const C = `${T}/campaigns/:campaignId`;
+  const cid = (req: FrameworkRequest) => String(req.params.campaignId);
+  app.post(`${C}/research`, ...tenantRead, route((req) => rsvc(req).run(cid(req))));
+  app.get(`${C}/rounds`, ...tenantRead, route((req) => rsvc(req).rounds(cid(req))));
+  app.get(
+    `${C}/candidates`,
+    ...tenantRead,
+    route((req) =>
+      rsvc(req).listCandidates(cid(req), {
+        search: typeof req.query.search === 'string' ? req.query.search : undefined,
+        sortBy: typeof req.query.sortBy === 'string' ? (req.query.sortBy as never) : undefined,
+        dir: req.query.dir === 'asc' ? 'asc' : 'desc',
+        minScore: req.query.minScore ? Number(req.query.minScore) : undefined
+      })
+    )
+  );
+  app.post(`${C}/candidates/approval`, ...tenantRead, route((req) => ({ updated: rsvc(req).setApproval(cid(req), Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [], req.body?.approved !== false) })));
+  app.post(`${C}/reject-list`, ...tenantRead, route((req) => rsvc(req).rejectList(cid(req), typeof req.body?.feedback === 'string' ? req.body.feedback : '')));
+  app.post(`${C}/approve-list`, ...tenantRead, route((req) => rsvc(req).approveList(cid(req))));
+  app.post(`${C}/full-run`, ...tenantRead, route((req) => rsvc(req).approveFullRun(cid(req))));
+  app.get(`${C}/checkpoints`, ...tenantRead, route((req) => rsvc(req).checkpoints(cid(req))));
 
   return { handleLoginCallback };
 };
