@@ -162,7 +162,7 @@ test('HTTP: config trỏ tới plugin chưa cài bị từ chối 409; secret ch
   try {
     const missing = await s.call('owner', 'PUT', '/api/fw/tenants/acme/config', { override: { trialSize: 3 } });
     assert.equal(missing.status, 409);
-    assert.ok((await missing.json()).missing.includes('research/kalodata'));
+    assert.ok((await missing.json()).missing.includes('channel/zalo'));
 
     const plugins = await (await s.call('viewer', 'GET', '/api/fw/plugins')).json();
     assert.ok(plugins.some((p: { id: string }) => p.id === 'mock-research'));
