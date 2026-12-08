@@ -8,6 +8,9 @@ import type { DropStats } from '../framework/core/campaign/dropMath';
 import type { BriefQuestionConfig } from '../framework/core/config/tenantConfig';
 import type { Candidate } from '../framework/core/schema';
 import type { Role } from '../framework/core/tenancy/roles';
+import { CampaignCalendar } from '../components/campaignAgent/CampaignCalendar';
+import { ResearchSourcesPanel } from '../components/campaignAgent/ResearchSourcesPanel';
+import { startingWithin, type SuggestionView } from '../services/campaignCalendar';
 import type { ChannelAccountState, Notification } from '../framework/storage/channelStore';
 
 interface Props {
@@ -107,7 +110,7 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
   // Công ty đang chọn là của cả app (thanh trên cùng); đổi ở đây là đổi cho cả app.
   const { activeTenant: appTenant, switchTenant } = useAuth();
   const [tenantId, setTenantId] = useState<string | null>(() => appTenant?.tenantId ?? localStorage.getItem('fw.tenant'));
-  const [suggestions, setSuggestions] = useState<CampaignSuggestion[]>([]);
+  const [suggestions, setSuggestions] = useState<SuggestionView[]>([]);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [channels, setChannels] = useState<ChannelInfo[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -151,7 +154,7 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
   const loadLists = useCallback(async () => {
     if (!T) return;
     const [s, c, ch, n] = await Promise.all([
-      call<CampaignSuggestion[]>(`${T}/suggestions`),
+      call<SuggestionView[]>(`${T}/suggestions?days=366`),
       call<Campaign[]>(`${T}/campaigns`),
       call<ChannelInfo[]>(`${T}/channels`),
       call<Notification[]>(`${T}/notifications`)
@@ -196,6 +199,8 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
     loadDetail().catch(() => setDetail(null));
   }, [loadDetail]);
 
+  const soonSuggestions = startingWithin(suggestions, new Date(), 45);
+
   /** Chạy một thao tác, báo lỗi, rồi tải lại. Trả về kết quả (hoặc undefined khi lỗi). */
   const run = async <R,>(label: string, fn: () => Promise<R>, ok?: string): Promise<R | undefined> => {
     setBusy(label);
@@ -213,6 +218,9 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
       await Promise.all([loadLists(), loadDetail()]).catch(() => undefined);
     }
   };
+  /** Từ gợi ý → tạo campaign ở bước Đề xuất rồi mở ngay để duyệt, trả lời brief, chọn KOC. */
+  const createFromSuggestion = (eventKey: string) =>
+    run('create', () => post<Campaign>(`${T}/campaigns`, { eventKey }), 'Đã tạo đề xuất campaign').then((c) => c && setSelectedId(c.id));
 
   if (me === null) return <div className="p-8 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-slate-400" /></div>;
   if (me === 'anon')
@@ -326,18 +334,22 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
           </section>
 
           <section className={card}>
-            <h2 className={`${label} mb-2`}>Gợi ý từ agent</h2>
-            {suggestions.length === 0 && <p className="text-xs text-slate-400">Không có mốc nào trong 45 ngày tới.</p>}
+            <div className="flex items-center justify-between mb-2">
+              <h2 className={label}>Gợi ý 45 ngày tới</h2>
+              {selectedId && <button className="text-[10px] text-rose-600 hover:underline" onClick={() => setSelectedId(null)}>Lịch cả năm</button>}
+            </div>
+            {soonSuggestions.length === 0 && <p className="text-xs text-slate-400">Không có mốc nào trong 45 ngày tới.</p>}
             <div className="divide-y divide-slate-100">
-              {suggestions.map((s) => (
+              {soonSuggestions.map((s) => (
                 <div key={s.eventKey} className="flex items-center gap-2 py-2 first:pt-0 last:pb-0">
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-semibold text-slate-800 truncate">{s.name}</div>
                     <div className="text-[10px] text-slate-500">Liên hệ {s.plan.plannedContactCount} → {s.plan.expectedConfirmed.min}–{s.plan.expectedConfirmed.max} đồng ý</div>
                   </div>
-                  {canWrite && (
-                    <button className={`${secondary} px-2 py-1`} disabled={!!busy} title="Tạo campaign từ gợi ý này"
-                      onClick={() => run('create', () => post<Campaign>(`${T}/campaigns`, { eventKey: s.eventKey })).then((c) => c && setSelectedId(c.id))}>
+                  {s.alreadyCreated ? (
+                    <span className="text-[10px] font-semibold text-emerald-700">Đã tạo</span>
+                  ) : canWrite && (
+                    <button className={`${secondary} px-2 py-1`} disabled={!!busy} title="Tạo campaign từ gợi ý này" onClick={() => createFromSuggestion(s.eventKey)}>
                       Tạo <ChevronRight className="w-3 h-3" />
                     </button>
                   )}
@@ -351,7 +363,10 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
 
         <main className="min-w-0">
           {!detail ? (
+            <div className="space-y-4">
+            <CampaignCalendar T={T} suggestions={suggestions} canWrite={canWrite} isOwner={isOwner} busy={!!busy} onCreate={createFromSuggestion} onCalendarSaved={() => loadLists().catch(() => undefined)} toast={notify} />
             <Overview campaigns={campaigns} channels={channels} canWrite={canWrite} isApprover={isApprover} onOpen={setSelectedId} onCompany={() => setTab('company')} />
+            </div>
           ) : (
             <CampaignView key={detail.campaign.id} T={T} detail={detail} isApprover={isApprover} canWrite={canWrite} busy={busy} run={run} />
           )}
@@ -541,6 +556,7 @@ const CompanyPanel: React.FC<{ T: string; isOwner: boolean; myUserId: string; to
         ) : <p className="text-[11px] text-slate-400">Chỉ owner mời được thành viên.</p>}
       </section>
 
+      <ResearchSourcesPanel T={T} isOwner={isOwner} toast={toast} />
       <CreatorListPanel T={T} canWrite={isOwner || members.find((m) => m.userId === myUserId)?.roles.includes('approver') === true} isOwner={isOwner} toast={toast} />
     </div>
   );
@@ -722,14 +738,15 @@ const CampaignView: React.FC<{ T: string; detail: CampaignDetail; isApprover: bo
           {isApprover ? <button className={primary} disabled={!!busy} onClick={() => run('approve', () => post(`${U}/approve`), 'Đã duyệt đề xuất')}><Check className="w-3.5 h-3.5" /> Duyệt đề xuất</button> : <p className="text-xs text-slate-400">Chờ approver duyệt.</p>}
         </div>
       )}
-      {(c.status === 'APPROVED' || c.status === 'BRIEFING') && <BriefForm U={U} hasBrief={Boolean(detail.brief)} canWrite={canWrite} busy={busy} run={run} />}
+      {(c.status === 'APPROVED' || c.status === 'BRIEFING') && <BriefForm T={T} U={U} hasBrief={Boolean(detail.brief)} canWrite={canWrite} busy={busy} run={run} />}
       {(c.status === 'RESEARCHING' || c.status === 'LIST_REVIEW') && <ListReview U={U} status={c.status} isApprover={isApprover} canWrite={canWrite} busy={busy} run={run} />}
       {(c.status === 'BOOKING' || c.status === 'DONE') && <BookingView U={U} isApprover={isApprover} canWrite={canWrite} busy={busy} run={run} />}
     </div>
   );
 };
 
-const BriefForm: React.FC<{ U: string; hasBrief: boolean; canWrite: boolean; busy: string | null; run: Run }> = ({ U, hasBrief, canWrite, busy, run }) => {
+const BriefForm: React.FC<{ T: string; U: string; hasBrief: boolean; canWrite: boolean; busy: string | null; run: Run }> = ({ T, U, hasBrief, canWrite, busy, run }) => {
+  const sources = useResearchSources(T);
   const [qs, setQs] = useState<BriefQuestionConfig[] | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -741,10 +758,20 @@ const BriefForm: React.FC<{ U: string; hasBrief: boolean; canWrite: boolean; bus
   }, [U]);
   if (!qs) return <div className={card}><Loader2 className="w-4 h-4 animate-spin text-slate-400" /></div>;
   const submit = () =>
-    run('brief', () => call(`${U}/brief`, { method: 'PUT', body: JSON.stringify({ answers }) }), 'Đã lưu brief').then(() => setErrors({})).catch((e: HttpError) => setErrors((e.errors as Record<string, string>) ?? {}));
+    run('brief', () => call(`${U}/brief`, { method: 'PUT', body: JSON.stringify({ answers }) }), 'Đã lưu brief').then((r) => { setErrors({}); return r; }).catch((e: HttpError) => { setErrors((e.errors as Record<string, string>) ?? {}); return undefined; });
+  /** Trả lời xong → lưu brief rồi cho agent research luôn, ra danh sách KOC để chọn. */
+  const submitAndResearch = async () => {
+    const saved = await submit();
+    if (saved !== undefined) await run('research', () => post(`${U}/research`), 'Đã tìm xong KOC — chọn người ở danh sách bên dưới');
+  };
   return (
     <div className={`${card} space-y-3`}>
-      <p className="text-sm text-slate-700">Agent hỏi brief để research đúng người.</p>
+      <div>
+        <p className="text-sm text-slate-700">Agent hỏi vài câu để tìm đúng KOC cho campaign này.</p>
+        <p className="text-[11px] text-slate-500 mt-0.5">
+          Tìm bằng: {sources === null ? '…' : sources.length ? <b>{sources.join(', ')}</b> : 'chưa bật nguồn nào'}. {!sources?.some((x) => x === 'Kalodata') && 'Muốn tìm trên Kalodata thì chủ công ty bật ở tab Công ty → Nguồn research KOC.'}
+        </p>
+      </div>
       {qs.map((q) => (
         <label key={q.id} className="block text-xs">
           <span className="font-semibold text-slate-700">{q.label}{q.required && <span className="text-rose-500"> *</span>}</span>
@@ -755,7 +782,13 @@ const BriefForm: React.FC<{ U: string; hasBrief: boolean; canWrite: boolean; bus
       ))}
       {canWrite && (
         <div className="flex flex-wrap gap-2">
-          <button className={hasBrief ? secondary : primary} disabled={!!busy} onClick={submit}>{hasBrief ? 'Cập nhật brief' : 'Lưu brief'}</button>
+          {!hasBrief ? (
+            <button className={primary} disabled={!!busy} onClick={submitAndResearch}>
+              {busy === 'research' || busy === 'brief' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />} Lưu & tìm KOC
+            </button>
+          ) : (
+            <button className={secondary} disabled={!!busy} onClick={submit}>Cập nhật brief</button>
+          )}
           {hasBrief && (
             <button className={primary} disabled={!!busy} onClick={() => run('research', () => post(`${U}/research`), 'Research xong')}>
               {busy === 'research' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />} Chạy research
@@ -765,6 +798,18 @@ const BriefForm: React.FC<{ U: string; hasBrief: boolean; canWrite: boolean; bus
       )}
     </div>
   );
+};
+
+/** Tên các nguồn research công ty đang bật (để người dùng biết KOC tìm từ đâu). */
+const SOURCE_VI: Record<string, string> = { 'internal-list': 'Danh sách công ty', kalodata: 'Kalodata', mock: 'Dữ liệu mẫu' };
+const useResearchSources = (T: string) => {
+  const [names, setNames] = useState<string[] | null>(null);
+  useEffect(() => {
+    call<{ config: { research: { providers: string[] } } }>(`${T}/config`)
+      .then((c) => setNames(c.config.research.providers.map((p) => SOURCE_VI[p] ?? p)))
+      .catch(() => setNames([]));
+  }, [T]);
+  return names;
 };
 
 const ListReview: React.FC<{ U: string; status: CampaignStatus; isApprover: boolean; canWrite: boolean; busy: string | null; run: Run }> = ({ U, status, isApprover, canWrite, busy, run }) => {
@@ -791,12 +836,13 @@ const ListReview: React.FC<{ U: string; status: CampaignStatus; isApprover: bool
           <input className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Tìm theo tên, handle, ngành…" value={search} onChange={(e) => setSearch(e.target.value)} />
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
-              <thead className="text-slate-400 text-left"><tr><th className="py-1">Chọn</th><th>KOC</th><th>Followers</th><th>GMV</th><th>Tương tác</th><th>Điểm</th><th>Lý do</th></tr></thead>
+              <thead className="text-slate-400 text-left"><tr><th className="py-1">Chọn</th><th>KOC</th><th>Nguồn</th><th>Followers</th><th>GMV</th><th>Tương tác</th><th>Điểm</th><th>Lý do</th></tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} className="border-t border-slate-100">
                     <td className="py-1.5"><input type="checkbox" checked={r.approved} disabled={!canWrite || !!busy} onChange={() => act('pick', () => post(`${U}/candidates/approval`, { ids: [r.id], approved: !r.approved }))} /></td>
                     <td><a className="font-semibold text-slate-800 hover:underline" href={r.creator.profileUrl ?? '#'} target="_blank" rel="noreferrer">{r.creator.displayName}</a><div className="text-[11px] text-slate-400">@{r.creator.handle}</div></td>
+                    <td><span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${r.creator.source === 'kalodata' ? 'bg-violet-50 text-violet-700' : 'bg-slate-100 text-slate-600'}`}>{SOURCE_VI[r.creator.source] ?? r.creator.source}</span></td>
                     <td>{fmtNum(r.creator.metrics.followers)}</td>
                     <td>{fmtMoney(r.creator.metrics.gmv)}</td>
                     <td>{pct(r.creator.metrics.engagementRate)}</td>

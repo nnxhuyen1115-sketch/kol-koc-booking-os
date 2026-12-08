@@ -119,7 +119,7 @@ export const DEFAULT_SEASONAL_CALENDAR: SeasonalEventConfig[] = [
   { key: 'tet', name: 'Tết Nguyên Đán', month: 1, day: 20, goal: 'Phủ video quà Tết, du lịch Tết', targetConfirmed: 30, leadDays: 40, campaignType: 'seasonal' },
   { key: '3-3', name: 'Sale 3.3', month: 3, day: 3, goal: 'Đẩy GMV ngày đôi 3.3', targetConfirmed: 15, leadDays: 25, campaignType: 'double-day' },
   { key: '4-4', name: 'Sale 4.4', month: 4, day: 4, goal: 'Đẩy GMV ngày đôi 4.4', targetConfirmed: 15, leadDays: 25, campaignType: 'double-day' },
-  { key: 'summer', name: 'Mùa du lịch hè', month: 6, day: 1, goal: 'Review balo, phụ kiện du lịch hè', targetConfirmed: 30, leadDays: 35, campaignType: 'seasonal' },
+  { key: 'summer', name: 'Mùa du lịch hè', month: 6, day: 1, goal: 'Nội dung mùa du lịch hè', targetConfirmed: 30, leadDays: 35, campaignType: 'seasonal' },
   { key: '6-6', name: 'Sale giữa năm 6.6', month: 6, day: 6, goal: 'Đẩy GMV sale giữa năm', targetConfirmed: 20, leadDays: 25, campaignType: 'double-day' },
   { key: '7-7', name: 'Sale 7.7', month: 7, day: 7, goal: 'Đẩy GMV ngày đôi 7.7', targetConfirmed: 15, leadDays: 25, campaignType: 'double-day' },
   { key: '8-8', name: 'Sale 8.8', month: 8, day: 8, goal: 'Đẩy GMV ngày đôi 8.8', targetConfirmed: 15, leadDays: 25, campaignType: 'double-day' },
