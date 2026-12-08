@@ -240,3 +240,27 @@ test('phản hồi: đồng ý → confirmed; báo giá vượt ngân sách → 
   assert.equal(s.repo('acme').mustCampaign(id).status, 'DONE');
   void d;
 });
+
+test('tự động: approver duyệt danh sách xong là worker tự gửi chạy thử (không cần bấm), cho chạy toàn bộ thì tự gửi tiếp; tắt autoStartOnApproval thì không tự gửi', async () => {
+  const s = setup();
+  const id = await s.toReview('acme');
+  await s.worker.drain(50);
+  assert.equal(s.chat.sent.length, 0, 'chưa duyệt thì không gửi gì');
+  s.approve('acme', id);
+  assert.equal(s.repo('acme').getCampaign(id)!.booking!.autoRun, true);
+  await s.worker.drain(50);
+  assert.equal(s.chat.sent.length, 3, 'tự gửi đúng trialSize sau khi duyệt');
+  researchService(s.deps, s.ctx('acme', 'approver')).approveFullRun(id);
+  for (let i = 0; i < 5; i++) {
+    s.advance(HOUR);
+    await s.worker.drain(100);
+  }
+  assert.ok(s.chat.sent.length > 3, 'chạy toàn bộ thì tự gửi tiếp');
+  assert.ok(s.chat.sent.every((x) => x.tenantId === 'acme'));
+
+  const s2 = setup({ config: { autoStartOnApproval: false } });
+  const id2 = await s2.toReview('acme');
+  s2.approve('acme', id2);
+  await s2.worker.drain(50);
+  assert.equal(s2.chat.sent.length, 0, 'tắt tự động thì chờ người bấm chạy');
+});

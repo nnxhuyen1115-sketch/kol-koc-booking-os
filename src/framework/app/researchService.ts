@@ -9,6 +9,7 @@ import { assertCan, type TenantContext } from '../core/tenancy/roles';
 import { campaignRepo } from '../storage/campaignStore';
 import { checkpointRepo } from '../storage/checkpointStore';
 import { tx } from '../storage/db';
+import { tenantJobs } from '../storage/jobQueue';
 import { createPluginContext } from '../storage/pluginContext';
 import { templateRepo } from '../storage/templateStore';
 import { tenantScope } from '../storage/tenantStore';
@@ -116,6 +117,10 @@ export const researchService = (deps: AppDeps, actor: TenantContext) => {
     });
   };
 
+  /** Xếp job tick (cùng loại với bookingEngine JOB.tick); trùng thì bỏ qua. */
+  const kickOff = (campaignId: string) =>
+    tenantJobs(deps.db, actor.tenantId, deps.now).enqueue({ kind: 'booking.tick', campaignId, payload: { campaignId }, dedupeKey: `tick:${campaignId}` });
+
   const currentApprovedCarry = (campaignId: string, roundNo: number) => repo.listCandidates(campaignId).filter((c) => c.approved && c.roundNo < roundNo).length;
 
   return {
@@ -222,7 +227,8 @@ export const researchService = (deps: AppDeps, actor: TenantContext) => {
         mustStatus(c, 'LIST_REVIEW', 'duyệt danh sách');
         const approvedIds = currentList(campaignId).filter((x) => x.approved).map((x) => x.id);
         const moved = repo.transition(campaignId, 'BOOKING', { actorUserId: actor.userId, approvedCandidates: approvedIds.length, note: `Duyệt ${approvedIds.length} người` });
-        const saved = repo.saveCampaign({ ...moved, booking: initialBookingState() });
+        const autoRun = scope.getConfig().config.autoStartOnApproval;
+        const saved = repo.saveCampaign({ ...moved, booking: { ...initialBookingState(), autoRun } });
         const decision = checkpoints.record({
           campaignId,
           checkpoint: 'list',
@@ -232,7 +238,9 @@ export const researchService = (deps: AppDeps, actor: TenantContext) => {
           note: null,
           snapshot: { candidateIds: approvedIds, roundNo: repo.listRounds(campaignId).at(-1)?.roundNo }
         });
-        scope.audit({ actorUserId: actor.userId, action: 'checkpoint.list.approve', targetType: 'campaign', targetId: campaignId, detail: { approved: approvedIds.length } });
+        scope.audit({ actorUserId: actor.userId, action: 'checkpoint.list.approve', targetType: 'campaign', targetId: campaignId, detail: { approved: approvedIds.length, autoRun } });
+        // Tự động: xếp lượt đầu ngay (worker gửi theo rate limit). Engine vẫn kiểm tra lại duyệt trước mỗi tin.
+        if (autoRun) kickOff(campaignId);
         return { campaign: saved, decision };
       });
     },
@@ -249,6 +257,7 @@ export const researchService = (deps: AppDeps, actor: TenantContext) => {
         const saved = repo.saveCampaign({ ...c, booking: { ...c.booking, mode: 'full', fullRunApprovedAt: at, fullRunApprovedBy: actor.userId } });
         checkpoints.record({ campaignId, checkpoint: 'full_run', decision: 'approved', actorUserId: actor.userId, actorRoles: actor.roles, note: null, snapshot: null });
         scope.audit({ actorUserId: actor.userId, action: 'checkpoint.full_run.approve', targetType: 'campaign', targetId: campaignId });
+        if (saved.booking?.autoRun) kickOff(campaignId);
         return saved;
       });
     },

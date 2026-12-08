@@ -634,7 +634,7 @@ const ListReview: React.FC<{ U: string; status: CampaignStatus; isApprover: bool
             </table>
           </div>
           <div className="rounded-xl bg-slate-50 p-3 space-y-2">
-            <p className="text-xs text-slate-600">Checkpoint 2: approver duyệt danh sách. <b>Agent không nhắn ai cho tới khi danh sách được duyệt.</b></p>
+            <p className="text-xs text-slate-600">Checkpoint 2: approver duyệt danh sách. <b>Agent không nhắn ai cho tới khi danh sách được duyệt.</b> Duyệt xong, agent <b>tự gửi</b> lời mời qua Gmail/Zalo/TikTok cho nhóm chạy thử, theo giới hạn tốc độ của từng kênh.</p>
             {isApprover ? (
               <div className="flex flex-wrap gap-2">
                 <button className={primary} disabled={!!busy || approvedCount === 0} onClick={() => act('approve-list', () => post(`${U}/approve-list`), `Đã duyệt ${approvedCount} người`)}><Check className="w-3.5 h-3.5" /> Duyệt danh sách ({approvedCount})</button>
@@ -667,6 +667,7 @@ const BookingView: React.FC<{ U: string; isApprover: boolean; canWrite: boolean;
       <div className={`${card} space-y-3`}>
         <div className="flex flex-wrap gap-4 text-xs text-slate-600">
           <span>Chế độ: <b>{b?.mode === 'full' ? 'toàn bộ' : 'chạy thử'}</b></span>
+          <span>Tự động gửi: <b className={b?.autoRun ? 'text-emerald-600' : 'text-slate-500'}>{b?.autoRun ? 'đang bật' : 'tắt'}</b></span>
           <span>Đồng ý <b className="text-emerald-600">{counts.confirmed ?? 0}</b> / mục tiêu {st.campaign.targetConfirmed}</span>
           <span>Drop thực tế: <b>{pct(st.dropStats.dropRate)}</b> ({st.dropStats.finished} đã kết thúc)</span>
           <span>Job: {st.jobs.queued} chờ · {st.jobs.running} chạy · {st.jobs.failed} lỗi</span>

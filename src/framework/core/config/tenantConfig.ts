@@ -66,6 +66,8 @@ export interface TenantConfig {
   seasonalCalendar: SeasonalEventConfig[];
   maxResearchRounds: number;
   trialSize: number;
+  /** Approver duyệt danh sách xong thì agent tự gửi (theo lịch + rate limit), không cần bấm "Chạy". */
+  autoStartOnApproval: boolean;
   minSampleForLearnedDropRate: number;
   /** Đàm phán giá tự động — ngoài phạm vi, mặc định tắt. */
   negotiation: { enabled: boolean };
@@ -142,6 +144,7 @@ export const DEFAULT_TENANT_CONFIG: TenantConfig = {
   seasonalCalendar: DEFAULT_SEASONAL_CALENDAR,
   maxResearchRounds: 3,
   trialSize: 15,
+  autoStartOnApproval: true,
   minSampleForLearnedDropRate: 30,
   negotiation: { enabled: false },
   language: 'vi',
@@ -265,6 +268,7 @@ export const validateTenantConfig = (cfg: unknown): string[] => {
 
   if (!isInt(c.maxResearchRounds, 1) || c.maxResearchRounds > 20) err('maxResearchRounds', 'phải trong 1–20');
   if (!isInt(c.trialSize, 1)) err('trialSize', 'phải ≥ 1');
+  if (typeof c.autoStartOnApproval !== 'boolean') err('autoStartOnApproval', 'phải là true/false');
   if (!isInt(c.minSampleForLearnedDropRate, 1)) err('minSampleForLearnedDropRate', 'phải ≥ 1');
   if (!isObj(c.negotiation) || typeof c.negotiation.enabled !== 'boolean') err('negotiation.enabled', 'phải là true/false');
   if (!isStr(c.language)) err('language', 'không được trống');
