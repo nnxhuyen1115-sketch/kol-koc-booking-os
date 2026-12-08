@@ -9,6 +9,8 @@ import { LoginError, parseCookies, SESSION_COOKIE, type FrameworkAuth } from './
 import type { FrameworkRuntime } from './bootstrap';
 import { campaignService, StateError } from '../../src/framework/app/campaignService';
 import { ResearchFailedError, researchService } from '../../src/framework/app/researchService';
+import { bookingService } from '../../src/framework/app/bookingService';
+import crypto from 'node:crypto';
 import { InvalidTransitionError } from '../../src/framework/core/campaign/stateMachine';
 import { ConflictError, NotFoundError } from '../../src/framework/storage/campaignStore';
 import { TemplateValidationError } from '../../src/framework/storage/templateStore';
@@ -261,5 +263,62 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
   app.post(`${C}/full-run`, ...tenantRead, route((req) => rsvc(req).approveFullRun(cid(req))));
   app.get(`${C}/checkpoints`, ...tenantRead, route((req) => rsvc(req).checkpoints(cid(req))));
 
-  return { handleLoginCallback };
+  // ---------- Kênh + booking ----------
+  const bsvc = (req: FrameworkRequest) => bookingService(runtime.app, req.fwTenant!);
+  const CH = `${T}/channels/:channel`;
+  const chOf = (req: FrameworkRequest) => String(req.params.channel);
+  const accOf = (req: FrameworkRequest) => (typeof req.body?.accountId === 'string' ? req.body.accountId : typeof req.query.accountId === 'string' ? req.query.accountId : 'main');
+  /** state OAuth kênh → (tenant, kênh, tài khoản, người bắt đầu); dùng một lần, hết hạn sau 10 phút. */
+  const oauthStates = new Map<string, { ctx: NonNullable<FrameworkRequest['fwTenant']>; channel: string; accountId: string; exp: number }>();
+
+  app.get(`${T}/channels`, ...tenantRead, route((req) => bsvc(req).channelsStatus()));
+  app.get(`${CH}/session`, ...tenantRead, route((req) => bsvc(req).checkSession(chOf(req), accOf(req))));
+  app.post(
+    `${CH}/login/start`,
+    ...tenantRead,
+    route(async (req) => {
+      const state = `ch_${crypto.randomBytes(16).toString('base64url')}`;
+      const r = await bsvc(req).startLogin(chOf(req), accOf(req), state);
+      if (r.authUrl) oauthStates.set(state, { ctx: req.fwTenant!, channel: chOf(req), accountId: accOf(req), exp: Date.now() + 10 * 60_000 });
+      return r;
+    })
+  );
+  app.post(`${CH}/login/finish`, ...tenantRead, route((req) => bsvc(req).finishLogin(chOf(req), accOf(req))));
+  app.post(`${CH}/login/cancel`, ...tenantRead, route(async (req) => (await bsvc(req).cancelLogin(chOf(req), accOf(req)), { ok: true })));
+  app.post(`${CH}/resume`, ...tenantRead, route((req) => bsvc(req).resumeChannel(chOf(req), accOf(req))));
+
+  /** Callback OAuth của kênh (dùng chung redirect URI; server.ts chuyển sang đây khi state là state kênh). */
+  const isChannelOAuthState = (state: string) => oauthStates.has(state);
+  const handleChannelOAuthCallback = async (req: Request, res: Response) => {
+    const state = String(req.query.state ?? '');
+    const entry = oauthStates.get(state);
+    oauthStates.delete(state);
+    if (!entry || entry.exp < Date.now()) return res.status(400).send('Phiên kết nối đã hết hạn, hãy thử lại.');
+    // Người bắt đầu phải chính là người đang đăng nhập (chống gắn tài khoản kênh vào tenant khác).
+    const user = auth.resolveSession(sessionToken(req));
+    if (!user || user.userId !== entry.ctx.userId) return res.status(403).send('Phiên đăng nhập không khớp người bắt đầu kết nối.');
+    try {
+      const s = await bookingService(runtime.app, entry.ctx).finishLogin(entry.channel, entry.accountId, { code: String(req.query.code ?? '') });
+      res.redirect(`/campaign-agent?channel=${encodeURIComponent(entry.channel)}&connected=${s.state === 'ok' ? '1' : '0'}`);
+    } catch (e) {
+      res.status(400).send(e instanceof Error ? e.message : 'Không kết nối được.');
+    }
+  };
+
+  app.post(`${C}/booking/tick`, ...tenantRead, route((req) => bsvc(req).tick(cid(req))));
+  app.post(`${C}/booking/auto`, ...tenantRead, route((req) => bsvc(req).setAutoRun(cid(req), req.body?.autoRun === true)));
+  app.get(`${C}/booking`, ...tenantRead, route((req) => bsvc(req).status(cid(req))));
+  app.post(
+    `${C}/candidates/:candidateId/resolve`,
+    ...tenantRead,
+    route((req) => {
+      const status = req.body?.status;
+      if (!['confirmed', 'declined', 'over_budget'].includes(status)) throw new Error('Trạng thái phải là confirmed, declined hoặc over_budget.');
+      return bsvc(req).resolveCandidate(cid(req), String(req.params.candidateId), status, typeof req.body?.note === 'string' ? req.body.note : undefined);
+    })
+  );
+  app.get(`${T}/notifications`, ...tenantRead, route((req) => bsvc(req).notifications()));
+  app.post(`${T}/notifications/:id/resolve`, ...tenantRead, route((req) => (bsvc(req).resolveNotification(Number(req.params.id)), { ok: true })));
+
+  return { handleLoginCallback, handleChannelOAuthCallback, isChannelOAuthState };
 };

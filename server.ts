@@ -11,6 +11,7 @@ import { registerCampaignAgentRoutes } from './server/campaignAgentRoutes';
 import { createFrameworkAuth } from './server/framework/auth';
 import { registerFrameworkRoutes } from './server/framework/routes';
 import { createFrameworkRuntime } from './server/framework/bootstrap';
+import { createWorker, scheduleAutoTicks } from './src/framework/app/worker';
 import { openFrameworkDb } from './src/framework/storage/db';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -107,7 +108,25 @@ async function startServer() {
     redirectUri: process.env.GOOGLE_REDIRECT_URI?.trim()
   });
   const frameworkRuntime = createFrameworkRuntime(frameworkDb);
-  const { handleLoginCallback } = registerFrameworkRoutes(app, frameworkRuntime, frameworkAuth, { secureCookies: process.env.NODE_ENV === 'production' });
+  const { handleLoginCallback, handleChannelOAuthCallback, isChannelOAuthState } = registerFrameworkRoutes(app, frameworkRuntime, frameworkAuth, { secureCookies: process.env.NODE_ENV === 'production' });
+  // Worker chạy job của mọi tenant (mỗi job chỉ làm việc trong tenant của nó). Tắt bằng FRAMEWORK_WORKER=0.
+  if (process.env.FRAMEWORK_WORKER !== '0') {
+    const worker = createWorker(frameworkRuntime.app, { log: (line) => console.log(`[framework-worker] ${line}`) });
+    let busy = false;
+    setInterval(() => {
+      if (busy) return;
+      busy = true;
+      worker.drain(20).catch((e) => console.error('[framework-worker]', e instanceof Error ? e.message : e)).finally(() => (busy = false));
+    }, 3000).unref();
+    const autoMin = Number(process.env.FRAMEWORK_AUTO_TICK_MIN) || 15;
+    setInterval(() => {
+      try {
+        scheduleAutoTicks(frameworkDb);
+      } catch (e) {
+        console.error('[framework-worker] auto tick', e instanceof Error ? e.message : e);
+      }
+    }, autoMin * 60_000).unref();
+  }
 
   // Gmail OAuth: credentials remain server-side. The callback only reports
   // connection status; access tokens are never sent to the browser.
@@ -147,6 +166,7 @@ async function startServer() {
     const state = typeof req.query.state === 'string' ? req.query.state : '';
     // Cùng redirect URI với đăng nhập framework: state đăng nhập thì chuyển sang luồng đăng nhập.
     if (frameworkAuth.isLoginState(state)) return handleLoginCallback(req, res);
+    if (isChannelOAuthState(state)) return handleChannelOAuthCallback(req, res);
     const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
     const redirectUri = process.env.GOOGLE_REDIRECT_URI?.trim();

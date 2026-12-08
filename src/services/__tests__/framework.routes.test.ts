@@ -6,6 +6,8 @@ import { createFrameworkAuth, SESSION_COOKIE } from '../../../server/framework/a
 import { createFrameworkRuntime } from '../../../server/framework/bootstrap';
 import { registerFrameworkRoutes } from '../../../server/framework/routes';
 import { openFrameworkDb } from '../../framework/storage/db';
+import { createWorker } from '../../framework/app/worker';
+import { channelRepo } from '../../framework/storage/channelStore';
 import { createPlatformStore, tenantScope } from '../../framework/storage/tenantStore';
 
 const CLIENT_ID = 'client-123.apps.googleusercontent.com';
@@ -36,7 +38,9 @@ const start = async (fakeFetch?: typeof fetch) => {
   const auth = createFrameworkAuth(db, { clientId: CLIENT_ID, clientSecret: 's', redirectUri: 'http://localhost/cb' }, { fetch: fakeFetch });
   const app = express();
   app.use(express.json());
-  registerFrameworkRoutes(app, createFrameworkRuntime(db, { FRAMEWORK_MOCK_PLUGINS: '1', FRAMEWORK_MASTER_KEY: 'a'.repeat(64) }), auth);
+  const runtime = createFrameworkRuntime(db, { FRAMEWORK_MOCK_PLUGINS: '1', FRAMEWORK_MASTER_KEY: 'a'.repeat(64) });
+  const fw = registerFrameworkRoutes(app, runtime, auth);
+  app.get('/cb', (req, res) => (fw.isChannelOAuthState(String(req.query.state)) ? fw.handleChannelOAuthCallback(req, res) : res.status(400).send('state lạ')));
   const server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -48,7 +52,7 @@ const start = async (fakeFetch?: typeof fetch) => {
       headers: { ...(who ? { cookie: cookieOf(who) } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined
     });
-  return { db, auth, users, call, base, close: () => new Promise((r) => server.close(r)) };
+  return { db, auth, users, call, base, runtime, close: () => new Promise((r) => server.close(r)) };
 };
 
 test('HTTP: chưa đăng nhập → 401; người ngoài tenant → 404 (không lộ tenant tồn tại)', async () => {
@@ -197,6 +201,114 @@ test('HTTP: luồng campaign → duyệt (chỉ approver) → brief, lỗi brief
     assert.equal((await s.call('owner', 'POST', `/api/fw/tenants/acme/campaigns/${created.id}/approve`, {})).status, 403);
     assert.equal((await s.call('approver', 'POST', `/api/fw/tenants/acme/campaigns/${created.id}/approve`, {})).status, 409);
     assert.equal((await (await s.call('other', 'GET', '/api/fw/tenants/globex/campaigns')).json()).length, 0);
+  } finally {
+    await s.close();
+  }
+});
+
+test('HTTP: booking — không duyệt thì không gửi; approver duyệt → tick → worker gửi; viewer không điều khiển được; tenant khác không thấy', async () => {
+  const s = await start();
+  const A = '/api/fw/tenants/acme';
+  try {
+    assert.equal((await s.call('owner', 'PUT', `${A}/config`, { override: ov({ trialSize: 2, channels: { priority: ['mock-chat', 'mock-mail'], fallback: true }, rateLimits: { 'mock-chat': MOCK.rateLimits['mock-chat'], 'mock-mail': MOCK.rateLimits['mock-chat'] } }) })).status, 200);
+    const c = await (await s.call('owner', 'POST', `${A}/campaigns`, { templateId: 'seasonal-gifting', name: 'Hè' })).json();
+    await s.call('approver', 'POST', `${A}/campaigns/${c.id}/approve`, {});
+    const brief = await s.call('owner', 'PUT', `${A}/campaigns/${c.id}/brief`, { answers: { ageRange: '18-30', gmvMin: '60tr', gmvWindowDays: '30', category: 'balo du lịch', budgetPerKolMax: '3tr', collaborationTypes: 'hoa hồng', products: 'Balo 25L', airDeadline: 'trước 20/12' } });
+    assert.equal(brief.status, 200, await brief.clone().text());
+    assert.equal((await s.call('owner', 'POST', `${A}/campaigns/${c.id}/research`, {})).status, 200);
+
+    // Chưa duyệt danh sách: tick bị từ chối, worker không gửi gì.
+    assert.notEqual((await s.call('owner', 'POST', `${A}/campaigns/${c.id}/booking/tick`, {})).status, 200);
+    const worker = createWorker(s.runtime.app);
+    await worker.drain(20);
+    const chat = s.runtime.registry.get('channel', 'mock-chat') as unknown as { sent: unknown[] };
+    assert.equal(chat.sent.length, 0);
+
+    assert.equal((await s.call('approver', 'POST', `${A}/campaigns/${c.id}/approve-list`, {})).status, 200);
+    assert.equal((await s.call('viewer', 'POST', `${A}/campaigns/${c.id}/booking/tick`, {})).status, 403);
+    assert.equal((await s.call('other', 'POST', `${A}/campaigns/${c.id}/booking/tick`, {})).status, 404);
+    assert.equal((await s.call('owner', 'POST', `${A}/campaigns/${c.id}/booking/tick`, {})).status, 200);
+    await worker.drain(20);
+    assert.equal(chat.sent.length, 2, 'chạy thử đúng trialSize');
+
+    const st = await (await s.call('viewer', 'GET', `${A}/campaigns/${c.id}/booking`)).json();
+    assert.equal(st.campaign.status, 'BOOKING');
+    assert.ok(st.approvedBy);
+    assert.equal(st.candidates.filter((x: { attempts: unknown[] }) => x.attempts.length > 0).length, 2);
+    assert.ok(st.candidates.every((x: { attempts: Array<Record<string, unknown>> }) => x.attempts.every((a) => !('body' in a))));
+    assert.equal((await s.call('other', 'GET', `${A}/campaigns/${c.id}/booking`)).status, 404);
+
+    // Bật tự chạy: viewer 403, owner OK.
+    assert.equal((await s.call('viewer', 'POST', `${A}/campaigns/${c.id}/booking/auto`, { autoRun: true })).status, 403);
+    assert.equal((await (await s.call('owner', 'POST', `${A}/campaigns/${c.id}/booking/auto`, { autoRun: true })).json()).booking.autoRun, true);
+
+    // Chốt thủ công một ứng viên.
+    const cand = st.candidates.find((x: { attempts: unknown[] }) => x.attempts.length > 0);
+    assert.equal((await s.call('owner', 'POST', `${A}/campaigns/${c.id}/candidates/${cand.id}/resolve`, { status: 'xxx' })).status, 400);
+    assert.equal((await s.call('viewer', 'POST', `${A}/campaigns/${c.id}/candidates/${cand.id}/resolve`, { status: 'confirmed' })).status, 403);
+    assert.equal((await (await s.call('approver', 'POST', `${A}/campaigns/${c.id}/candidates/${cand.id}/resolve`, { status: 'confirmed' })).json()).status, 'confirmed');
+    assert.equal((await s.call('other', 'POST', `/api/fw/tenants/globex/campaigns/${c.id}/candidates/${cand.id}/resolve`, { status: 'declined' })).status, 409, 'campaign của acme không tồn tại trong globex');
+  } finally {
+    await s.close();
+  }
+});
+
+test('HTTP: kênh — chỉ owner đăng nhập/mở lại; mở lại khi phiên còn hỏng bị từ chối; thông báo chỉ của tenant mình', async () => {
+  const s = await start();
+  const A = '/api/fw/tenants/acme';
+  try {
+    await s.call('owner', 'PUT', `${A}/config`, { override: ov({}) });
+    const list = await (await s.call('viewer', 'GET', `${A}/channels`)).json();
+    assert.deepEqual(list.map((x: { channel: string }) => x.channel), ['mock-chat']);
+    assert.equal(list[0].installed, true);
+    assert.equal((await (await s.call('viewer', 'GET', `${A}/channels/mock-chat/session`)).json()).state, 'ok');
+    assert.equal((await s.call('approver', 'POST', `${A}/channels/mock-chat/login/start`, {})).status, 403);
+    assert.equal((await s.call('owner', 'POST', `${A}/channels/mock-chat/login/start`, {})).status, 409, 'kênh giả lập không cần đăng nhập');
+    assert.equal((await s.call('owner', 'POST', `${A}/channels/khong-co/resume`, {})).status, 409);
+
+    // Phiên của acme hỏng → tạm dừng + thông báo; mở lại bị từ chối tới khi phiên ổn.
+    channelRepo(s.db, 'acme').pause('mock-chat', 'main', 'paused_session', 'Phiên hết hạn, hãy đăng nhập lại.');
+    const chat = s.runtime.registry.get('channel', 'mock-chat') as unknown as { setSession(st: string, t?: string): void };
+    chat.setSession('expired', 'acme');
+    assert.equal((await s.call('owner', 'POST', `${A}/channels/mock-chat/resume`, {})).status, 409);
+    const notes = await (await s.call('viewer', 'GET', `${A}/notifications`)).json();
+    assert.equal(notes.length, 1);
+    assert.equal((await (await s.call('other', 'GET', '/api/fw/tenants/globex/notifications')).json()).length, 0);
+    chat.setSession('ok', 'acme');
+    const resumed = await (await s.call('owner', 'POST', `${A}/channels/mock-chat/resume`, {})).json();
+    assert.equal(resumed.status, 'active');
+    assert.equal((await s.call('viewer', 'POST', `${A}/notifications/${notes[0].id}/resolve`, {})).status, 403);
+    assert.equal((await s.call('approver', 'POST', `${A}/notifications/${notes[0].id}/resolve`, {})).status, 200);
+  } finally {
+    await s.close();
+  }
+});
+
+test('HTTP: OAuth kênh — state gắn với (tenant, người bắt đầu), dùng một lần; người khác cầm state không gắn được tài khoản', async () => {
+  const s = await start();
+  const A = '/api/fw/tenants/acme';
+  const completed: Array<{ tenantId: string; code: string }> = [];
+  s.runtime.registry.register({
+    id: 'oauth-mail', kind: 'channel', displayName: 'OAuth giả', addressKind: 'email',
+    checkSession: async () => ({ state: 'ok' }), send: async () => { throw new Error('không dùng'); }, readReplies: async () => [],
+    login: {
+      start: async (_ctx, _acc, opts) => ({ instructions: 'Mở link', authUrl: `https://auth.example.test/?state=${opts?.oauthState}` }),
+      completeOAuth: async (ctx, _acc, params) => (completed.push({ tenantId: ctx.tenantId, code: params.code }), { state: 'ok' as const }),
+      finish: async () => ({ state: 'not_logged_in' as const }), cancel: async () => {}
+    }
+  });
+  try {
+    await s.call('owner', 'PUT', `${A}/config`, { override: ov({ channels: { priority: ['mock-chat', 'oauth-mail'] }, rateLimits: { ...MOCK.rateLimits, 'oauth-mail': MOCK.rateLimits['mock-chat'] } }) });
+    const { authUrl } = await (await s.call('owner', 'POST', `${A}/channels/oauth-mail/login/start`, {})).json();
+    const state = new URL(authUrl).searchParams.get('state')!;
+    // Người khác (owner globex) cầm được state cũng không hoàn tất được, và state bị hủy.
+    assert.equal((await s.call('other', 'GET', `/cb?state=${state}&code=x`)).status, 403);
+    assert.equal((await s.call('owner', 'GET', `/cb?state=${state}&code=x`)).status, 400, 'state chỉ dùng một lần');
+    assert.equal(completed.length, 0);
+    const { authUrl: u2 } = await (await s.call('owner', 'POST', `${A}/channels/oauth-mail/login/start`, {})).json();
+    const r = await s.call('owner', 'GET', `/cb?state=${new URL(u2).searchParams.get('state')}&code=abc`);
+    assert.equal(r.status, 302);
+    assert.deepEqual(completed, [{ tenantId: 'acme', code: 'abc' }]);
   } finally {
     await s.close();
   }
