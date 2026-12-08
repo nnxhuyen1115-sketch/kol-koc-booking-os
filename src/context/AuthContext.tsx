@@ -1,4 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { fetchMe, pickTenant, setActiveTenantId, workspaceApi, wsCall, wsPost, type WorkspaceMe, type WorkspaceRole, type WorkspaceTenant } from '../services/workspace';
+import { resetServerRepositories } from '../services/storage/ServerRepositories';
 import { UserAccount, AccessRequest, UserRole, AccountStatus, PermissionModule } from '../types';
 
 interface AuthContextType {
@@ -101,523 +103,173 @@ export const DEFAULT_PERMISSIONS: Record<UserRole, Record<PermissionModule, bool
   }
 };
 
-const INITIAL_USERS: UserAccount[] = [
-  {
-    id: 'user-xuan-huyen',
-    name: 'Xuân Huyền',
-    email: 'nnxhuyen1115@gmail.com',
-    initials: 'XH',
-    role: 'OWNER',
-    status: 'APPROVED',
-    title: 'System Owner & Head of KOL/KOC',
-    workspaceMembership: 'SAKOS',
-    requestedAt: '01/08/2026 08:00',
-    approvedAt: '01/08/2026 08:00',
-    approvedBy: 'Hệ thống (Owner Gốc)',
-    lastActive: 'Vừa xong',
-    isOwner: true,
-    permissions: { ...DEFAULT_PERMISSIONS.OWNER },
-  },
-  {
-    id: 'user-minh-thu',
-    name: 'Minh Thư',
-    email: 'minhthu.sakos@gmail.com',
-    initials: 'MT',
-    role: 'ADMIN',
-    status: 'APPROVED',
-    title: 'Senior Booking Lead',
-    workspaceMembership: 'SAKOS',
-    requestedAt: '05/08/2026 09:15',
-    approvedAt: '05/08/2026 09:30',
-    approvedBy: 'Xuân Huyền',
-    lastActive: '10 phút trước',
-    isOwner: false,
-    permissions: { ...DEFAULT_PERMISSIONS.ADMIN },
-  },
-  {
-    id: 'user-nguyen-van-a',
-    name: 'Nguyễn Văn A',
-    email: 'vana.sakos@gmail.com',
-    initials: 'VA',
-    role: 'MEMBER',
-    status: 'APPROVED',
-    title: 'KOC Booking Executive',
-    workspaceMembership: 'SAKOS',
-    requestedAt: '24/09/2026 09:34',
-    approvedAt: '24/09/2026 09:45',
-    approvedBy: 'Xuân Huyền',
-    lastActive: '30 phút trước',
-    isOwner: false,
-    permissions: { ...DEFAULT_PERMISSIONS.MEMBER },
-  },
-  {
-    id: 'user-lan-anh',
-    name: 'Lan Anh',
-    email: 'lananh.sakos@gmail.com',
-    initials: 'LA',
-    role: 'VIEWER',
-    status: 'APPROVED',
-    title: 'Brand Marketing Intern',
-    workspaceMembership: 'SAKOS',
-    requestedAt: '12/09/2026 14:20',
-    approvedAt: '12/09/2026 15:00',
-    approvedBy: 'Xuân Huyền',
-    lastActive: '2 giờ trước',
-    isOwner: false,
-    permissions: { ...DEFAULT_PERMISSIONS.VIEWER },
-  },
-  {
-    id: 'user-quang-huy',
-    name: 'Đỗ Quang Huy',
-    email: 'huy.dq@brandbooking.vn',
-    initials: 'QH',
-    role: null,
-    status: 'PENDING',
-    title: 'Nhân sự mới (Chờ duyệt)',
-    workspaceMembership: 'SAKOS',
-    requestedAt: '24/09/2026 09:34',
-    lastActive: 'Vừa xong',
-    isOwner: false,
-    permissions: { ...DEFAULT_PERMISSIONS.VIEWER },
-  },
-  {
-    id: 'user-hoang-long',
-    name: 'Hoàng Long',
-    email: 'hoanglong.growth@agency.vn',
-    initials: 'HL',
-    role: null,
-    status: 'REJECTED',
-    title: 'External Freelancer',
-    workspaceMembership: 'SAKOS',
-    requestedAt: '22/09/2026 14:10',
-    rejectionReason: 'Tài khoản chưa thuộc danh sách nhân sự chính thức của thương hiệu.',
-    lastActive: '2 ngày trước',
-    isOwner: false,
-    permissions: { ...DEFAULT_PERMISSIONS.VIEWER },
-  },
-  {
-    id: 'user-thi-bich',
-    name: 'Phạm Thị Bích',
-    email: 'bich.pham@travelgear.co',
-    initials: 'TB',
-    role: 'MEMBER',
-    status: 'SUSPENDED',
-    title: 'Booking Staff (Đã tạm dừng)',
-    workspaceMembership: 'SAKOS',
-    requestedAt: '15/08/2026 10:00',
-    approvedAt: '15/08/2026 10:30',
-    approvedBy: 'Xuân Huyền',
-    lastActive: '5 ngày trước',
-    isOwner: false,
-    permissions: { ...DEFAULT_PERMISSIONS.MEMBER },
-  },
-];
+/**
+ * Đăng nhập & phân quyền dựa trên framework nhiều công ty:
+ *  - tài khoản = Google (phiên do server giữ);
+ *  - quyền = vai trò của người đó trong CÔNG TY ĐANG CHỌN (owner / approver / viewer);
+ *  - không còn danh sách user giả lập hay công ty mặc định.
+ * Giữ nguyên dạng useAuth() cũ để các màn hình hiện có không phải sửa nhiều.
+ */
 
-const INITIAL_REQUESTS: AccessRequest[] = [
-  {
-    id: 'req-quang-huy',
-    userId: 'user-quang-huy',
-    userName: 'Đỗ Quang Huy',
-    email: 'huy.dq@brandbooking.vn',
-    initials: 'QH',
-    workspaceName: 'SAKOS',
-    requestedAt: '24/09/2026 09:34',
-    status: 'PENDING',
-  },
-  {
-    id: 'req-nguyen-van-a',
-    userId: 'user-nguyen-van-a',
-    userName: 'Nguyễn Văn A',
-    email: 'vana.sakos@gmail.com',
-    initials: 'VA',
-    workspaceName: 'SAKOS',
-    requestedAt: '24/09/2026 09:34',
+const ROLE_MAP: Record<WorkspaceRole, UserRole> = { owner: 'OWNER', approver: 'ADMIN', viewer: 'VIEWER' };
+const TO_FW: Record<UserRole, WorkspaceRole[]> = { OWNER: ['owner', 'approver'], ADMIN: ['approver'], MEMBER: ['approver'], VIEWER: ['viewer'] };
+const topRole = (roles: WorkspaceRole[]): UserRole => (roles.includes('owner') ? 'OWNER' : roles.includes('approver') ? 'ADMIN' : 'VIEWER');
+const initialsOf = (nameOrEmail: string) =>
+  nameOrEmail
+    .split(/[\s@._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('') || '?';
+
+interface Member { userId: string; email: string; name: string | null; roles: WorkspaceRole[]; createdAt?: string }
+interface JoinReq { id: string; userId: string; email: string; createdAt: string; status: string }
+
+const toAccount = (m: { userId: string; email: string; name: string | null; roles: WorkspaceRole[] }, tenant: WorkspaceTenant | null): UserAccount => {
+  const role = topRole(m.roles);
+  return {
+    id: m.userId,
+    name: m.name || m.email.split('@')[0],
+    email: m.email,
+    initials: initialsOf(m.name || m.email),
+    role,
     status: 'APPROVED',
-    reviewedAt: '24/09/2026 09:45',
-    reviewedBy: 'Xuân Huyền',
-    roleGranted: 'MEMBER',
-  },
-  {
-    id: 'req-hoang-long',
-    userId: 'user-hoang-long',
-    userName: 'Hoàng Long',
-    email: 'hoanglong.growth@agency.vn',
-    initials: 'HL',
-    workspaceName: 'SAKOS',
-    requestedAt: '22/09/2026 14:10',
-    status: 'REJECTED',
-    reviewedAt: '22/09/2026 15:00',
-    reviewedBy: 'Xuân Huyền',
-    note: 'Chưa xác thực hợp đồng lao động',
-  },
-];
+    workspaceMembership: tenant?.name ?? '',
+    requestedAt: '',
+    permissions: { ...DEFAULT_PERMISSIONS[role] },
+    isOwner: m.roles.includes('owner')
+  };
+};
 
-const STORAGE_KEY_USERS = 'kol_booking_users_v2';
-const STORAGE_KEY_REQUESTS = 'kol_booking_requests_v2';
-const STORAGE_KEY_ACTIVE_USER_ID = 'kol_booking_active_user_id_v2';
+interface AuthContextType2 extends AuthContextType {
+  /** undefined = đang tải; null = chưa đăng nhập. */
+  me: WorkspaceMe | null | undefined;
+  activeTenant: WorkspaceTenant | null;
+  switchTenant: (tenantId: string) => void;
+  reloadMe: () => Promise<WorkspaceMe | null>;
+  canWrite: boolean;
+}
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+const AuthContext = createContext<AuthContextType2 | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [users, setUsers] = useState<UserAccount[]>(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY_USERS);
-      if (stored) {
-        return JSON.parse(stored);
-      }
-    } catch (e) {
-      console.error('Failed to load users from localStorage', e);
-    }
-    return INITIAL_USERS;
-  });
+  const [me, setMe] = useState<WorkspaceMe | null | undefined>(undefined);
+  const [tenantId, setTenantId] = useState<string | null>(null);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [joinRequests, setJoinRequests] = useState<JoinReq[]>([]);
 
-  const [requests, setRequests] = useState<AccessRequest[]>(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY_REQUESTS);
-      if (stored) {
-        return JSON.parse(stored);
-      }
-    } catch (e) {
-      console.error('Failed to load requests from localStorage', e);
-    }
-    return INITIAL_REQUESTS;
-  });
-
-  const [currentUserId, setCurrentUserId] = useState<string>(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY_ACTIVE_USER_ID);
-      if (stored && INITIAL_USERS.some(u => u.id === stored)) {
-        return stored;
-      }
-    } catch (e) {
-      console.error('Failed to load active user from localStorage', e);
-    }
-    return 'user-xuan-huyen'; // Default is Owner: Xuân Huyền
-  });
-
-  // Save changes to localStorage
+  const reloadMe = useCallback(async () => {
+    const m = await fetchMe().catch(() => null);
+    setMe(m);
+    const t = m ? pickTenant(m) : null;
+    setTenantId((cur) => (m && cur && m.tenants.some((x) => x.tenantId === cur) ? cur : t?.tenantId ?? null));
+    return m;
+  }, []);
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(users));
-    } catch (e) {
-      console.error('Failed to save users to localStorage', e);
-    }
-  }, [users]);
+    reloadMe();
+  }, [reloadMe]);
 
+  const activeTenant = useMemo(() => (me && tenantId ? me.tenants.find((t) => t.tenantId === tenantId) ?? null : null), [me, tenantId]);
+  // Đặt công ty đang chọn cho lớp dữ liệu TRƯỚC khi con render và đọc dữ liệu.
+  if (activeTenant) setActiveTenantId(activeTenant.tenantId);
+
+  const T = activeTenant ? `/api/fw/tenants/${encodeURIComponent(activeTenant.tenantId)}` : '';
+  const isOwnerRole = Boolean(activeTenant?.roles.includes('owner'));
+  const reloadTeam = useCallback(async () => {
+    if (!T) return (setMembers([]), setJoinRequests([]));
+    setMembers(await wsCall<Member[]>(`${T}/members`).catch(() => []));
+    setJoinRequests(isOwnerRole ? await wsCall<JoinReq[]>(`${T}/join-requests`).catch(() => []) : []);
+  }, [T, isOwnerRole]);
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_REQUESTS, JSON.stringify(requests));
-    } catch (e) {
-      console.error('Failed to save requests to localStorage', e);
-    }
-  }, [requests]);
+    reloadTeam();
+  }, [reloadTeam]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_ACTIVE_USER_ID, currentUserId);
-    } catch (e) {
-      console.error('Failed to save active user id to localStorage', e);
-    }
-  }, [currentUserId]);
+  const switchTenant = useCallback((id: string) => {
+    resetServerRepositories();
+    setActiveTenantId(id);
+    setTenantId(id);
+  }, []);
 
-  const currentUser = users.find(u => u.id === currentUserId) || users[0];
+  const currentUser: UserAccount = me
+    ? toAccount({ userId: me.user.userId, email: me.user.email, name: me.user.name, roles: activeTenant?.roles ?? [] }, activeTenant)
+    : { id: '', name: '', email: '', initials: '?', role: null, status: 'PENDING', workspaceMembership: '', requestedAt: '', permissions: { ...DEFAULT_PERMISSIONS.VIEWER } };
+  const roles = activeTenant?.roles ?? [];
+  const isOwner = roles.includes('owner');
+  const isAdmin = isOwner || roles.includes('approver');
+  const isApproved = Boolean(activeTenant);
+  const canWrite = isAdmin;
 
-  const isOwner = currentUser.email === 'nnxhuyen1115@gmail.com' || currentUser.role === 'OWNER' || currentUser.isOwner === true;
-  const isAdmin = isOwner || currentUser.role === 'ADMIN';
-  const isApproved = currentUser.status === 'APPROVED';
-  const isPending = currentUser.status === 'PENDING';
-  const isRejected = currentUser.status === 'REJECTED';
-  const isSuspended = currentUser.status === 'SUSPENDED';
+  const allUsers = members.map((m) => toAccount(m, activeTenant));
+  const accessRequests: AccessRequest[] = joinRequests.map((r) => ({
+    id: r.id,
+    userId: r.userId,
+    userName: r.email.split('@')[0],
+    email: r.email,
+    initials: initialsOf(r.email),
+    workspaceName: activeTenant?.name ?? '',
+    requestedAt: r.createdAt,
+    status: 'PENDING'
+  }));
 
-  const pendingRequestsCount = requests.filter(r => r.status === 'PENDING').length;
+  const act = (p: Promise<unknown>) => p.then(reloadTeam).catch((e) => window.alert(e instanceof Error ? e.message : String(e)));
+  const memberById = (id: string) => members.find((m) => m.userId === id);
+  const unsupported = (what: string) => () => window.alert(`${what} chưa hỗ trợ. Dùng "Đổi vai trò" hoặc "Xóa khỏi công ty".`);
 
-  const hasPermission = (module: PermissionModule): boolean => {
-    if (!isApproved) return false;
-    if (isOwner) return true;
-    if (currentUser.role === 'ADMIN') {
-      // Admin has full operational access except modifying owner
-      return true;
-    }
-    if (currentUser.role === 'VIEWER') {
-      return false; // Viewer can only read, no editing/importing
-    }
-    return !!currentUser.permissions?.[module];
-  };
-
-  const switchUser = (userId: string) => {
-    const target = users.find(u => u.id === userId);
-    if (target) {
-      setCurrentUserId(userId);
-    }
-  };
-
-  const simulateGoogleLogin = (name: string, email: string, workspaceName: string = 'SAKOS'): UserAccount => {
-    // Check if account already exists
-    const existing = users.find(u => u.email.toLowerCase() === email.toLowerCase());
-    if (existing) {
-      setCurrentUserId(existing.id);
-      return existing;
-    }
-
-    const words = name.trim().split(/\s+/);
-    const initials = words.length >= 2 
-      ? (words[0][0] + words[words.length - 1][0]).toUpperCase()
-      : name.slice(0, 2).toUpperCase();
-
-    const newUserId = `user-${Date.now()}`;
-    const nowStr = new Date().toLocaleString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-
-    const newUser: UserAccount = {
-      id: newUserId,
-      name,
-      email,
-      initials,
-      role: null, // Null role until approved
-      status: 'PENDING',
-      title: 'Thành viên mới (Chờ duyệt)',
-      workspaceMembership: workspaceName,
-      requestedAt: nowStr,
-      lastActive: 'Vừa xong',
-      isOwner: false,
-      permissions: { ...DEFAULT_PERMISSIONS.VIEWER },
-    };
-
-    const newRequest: AccessRequest = {
-      id: `req-${Date.now()}`,
-      userId: newUserId,
-      userName: name,
-      email,
-      initials,
-      workspaceName,
-      requestedAt: nowStr,
-      status: 'PENDING',
-    };
-
-    setUsers(prev => [newUser, ...prev]);
-    setRequests(prev => [newRequest, ...prev]);
-    setCurrentUserId(newUserId);
-    return newUser;
-  };
-
-  const inviteUser = (name: string, email: string, workspaceName: string = 'SAKOS') => {
-    // Use the same pending-access flow as Google sign-in, but keep the owner
-    // signed in while the invitee waits for approval.
-    const invited = simulateGoogleLogin(name, email, workspaceName);
-    setCurrentUserId('user-xuan-huyen');
-    return invited;
-  };
-
-  const approveAccessRequest = (
-    requestId: string,
-    role: UserRole,
-    permissions: Record<PermissionModule, boolean>,
-    note?: string
-  ) => {
-    const nowStr = new Date().toLocaleString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-
-    let targetUserId = '';
-
-    setRequests(prev =>
-      prev.map(r => {
-        if (r.id === requestId) {
-          targetUserId = r.userId;
-          return {
-            ...r,
-            status: 'APPROVED',
-            reviewedAt: nowStr,
-            reviewedBy: 'Xuân Huyền',
-            roleGranted: role,
-            note: note || r.note,
-          };
-        }
-        return r;
-      })
-    );
-
-    if (targetUserId) {
-      setUsers(prev =>
-        prev.map(u => {
-          if (u.id === targetUserId) {
-            return {
-              ...u,
-              status: 'APPROVED',
-              role,
-              approvedAt: nowStr,
-              approvedBy: 'Xuân Huyền',
-              permissions,
-              title: role === 'OWNER' ? 'System Owner' : role === 'ADMIN' ? 'Booking Admin' : role === 'MEMBER' ? 'Booking Specialist' : 'Viewer',
-              isOwner: role === 'OWNER',
-            };
-          }
-          return u;
-        })
-      );
+  const value: AuthContextType2 = {
+    me,
+    activeTenant,
+    switchTenant,
+    reloadMe,
+    canWrite,
+    currentUser,
+    allUsers,
+    accessRequests,
+    pendingRequestsCount: accessRequests.length,
+    isOwner,
+    isAdmin,
+    isApproved,
+    isPending: false,
+    isRejected: false,
+    isSuspended: false,
+    // Owner/approver làm được mọi mô-đun; viewer chỉ xem.
+    hasPermission: () => isAdmin,
+    switchUser: () => undefined,
+    simulateGoogleLogin: () => currentUser,
+    inviteUser: (_name, email) => {
+      if (T) act(wsCall(`${T}/members`, { method: 'PUT', body: JSON.stringify({ email, roles: ['viewer'] }) }));
+      return currentUser;
+    },
+    approveAccessRequest: (requestId, role) => {
+      if (T) act(wsPost(`${T}/join-requests/${requestId}/approve`, { roles: TO_FW[role] }));
+    },
+    rejectAccessRequest: (requestId, reason) => {
+      if (T) act(wsPost(`${T}/join-requests/${requestId}/reject`, { reason }));
+    },
+    suspendUser: unsupported('Tạm khóa thành viên'),
+    unsuspendUser: unsupported('Mở khóa thành viên'),
+    updateUserRole: (userId, role) => {
+      const m = memberById(userId);
+      if (T && m) act(wsCall(`${T}/members`, { method: 'PUT', body: JSON.stringify({ email: m.email, roles: TO_FW[role] }) }));
+    },
+    updateUserPermissions: unsupported('Phân quyền theo từng mô-đun'),
+    removeUser: (userId) => {
+      if (T) act(wsCall(`${T}/members/${encodeURIComponent(userId)}`, { method: 'DELETE', body: '{}' }));
+    },
+    resetToOwner: () => undefined,
+    logout: () => {
+      workspaceApi.logout().finally(() => {
+        resetServerRepositories();
+        setMe(null);
+        setTenantId(null);
+      });
     }
   };
 
-  const rejectAccessRequest = (requestId: string, reason?: string) => {
-    const nowStr = new Date().toLocaleString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-
-    let targetUserId = '';
-
-    setRequests(prev =>
-      prev.map(r => {
-        if (r.id === requestId) {
-          targetUserId = r.userId;
-          return {
-            ...r,
-            status: 'REJECTED',
-            reviewedAt: nowStr,
-            reviewedBy: 'Xuân Huyền',
-            note: reason || 'Yêu cầu chưa được phê duyệt',
-          };
-        }
-        return r;
-      })
-    );
-
-    if (targetUserId) {
-      setUsers(prev =>
-        prev.map(u => {
-          if (u.id === targetUserId) {
-            return {
-              ...u,
-              status: 'REJECTED',
-              rejectionReason: reason || 'Yêu cầu truy cập của bạn chưa được phê duyệt bởi Quản trị viên (Xuân Huyền).',
-            };
-          }
-          return u;
-        })
-      );
-    }
-  };
-
-  const suspendUser = (userId: string) => {
-    const target = users.find(u => u.id === userId);
-    if (!target) return;
-    if (target.isOwner || target.email === 'nnxhuyen1115@gmail.com') {
-      alert('Không thể tạm khóa Chủ sở hữu hệ thống (Owner)!');
-      return;
-    }
-
-    setUsers(prev =>
-      prev.map(u => (u.id === userId ? { ...u, status: 'SUSPENDED' } : u))
-    );
-  };
-
-  const unsuspendUser = (userId: string) => {
-    setUsers(prev =>
-      prev.map(u => (u.id === userId ? { ...u, status: 'APPROVED' } : u))
-    );
-  };
-
-  const updateUserRole = (userId: string, role: UserRole) => {
-    const target = users.find(u => u.id === userId);
-    if (!target) return;
-    if (target.isOwner && role !== 'OWNER') {
-      alert('Không thể hạ quyền Chủ sở hữu hệ thống (Owner)!');
-      return;
-    }
-
-    setUsers(prev =>
-      prev.map(u =>
-        u.id === userId
-          ? {
-              ...u,
-              role,
-              permissions: { ...DEFAULT_PERMISSIONS[role] },
-            }
-          : u
-      )
-    );
-  };
-
-  const updateUserPermissions = (userId: string, permissions: Record<PermissionModule, boolean>) => {
-    setUsers(prev =>
-      prev.map(u => (u.id === userId ? { ...u, permissions: { ...permissions } } : u))
-    );
-  };
-
-  const removeUser = (userId: string) => {
-    const target = users.find(u => u.id === userId);
-    if (!target) return;
-    if (target.isOwner || target.email === 'nnxhuyen1115@gmail.com') {
-      alert('Không thể xóa quyền truy cập của Chủ sở hữu hệ thống (Owner)!');
-      return;
-    }
-
-    setUsers(prev => prev.filter(u => u.id !== userId));
-    setRequests(prev => prev.filter(r => r.userId !== userId));
-
-    if (currentUserId === userId) {
-      setCurrentUserId('user-xuan-huyen');
-    }
-  };
-
-  const resetToOwner = () => {
-    setCurrentUserId('user-xuan-huyen');
-  };
-
-  const logout = () => {
-    // Switch to pending user to showcase blocked view or reset
-    setCurrentUserId('user-xuan-huyen');
-  };
-
-  return (
-    <AuthContext.Provider
-      value={{
-        currentUser,
-        allUsers: users,
-        accessRequests: requests,
-        pendingRequestsCount,
-        isOwner,
-        isAdmin,
-        isApproved,
-        isPending,
-        isRejected,
-        isSuspended,
-        hasPermission,
-        switchUser,
-        simulateGoogleLogin,
-        inviteUser,
-        approveAccessRequest,
-        rejectAccessRequest,
-        suspendUser,
-        unsuspendUser,
-        updateUserRole,
-        updateUserPermissions,
-        removeUser,
-        resetToOwner,
-        logout,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
+  if (!context) throw new Error('useAuth must be used within an AuthProvider');
   return context;
 };

@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useRef, useMemo } from 'react';
 import {
   NavigationRoute,
   Company,
@@ -13,7 +13,9 @@ import {
   BookingRecord
 } from './types';
 import { creatorRepository, campaignRepository } from './services/storage';
-import { STARGO_PRODUCTS } from './data/mockData';
+import { records, replaceCollection, type WorkspaceTenant } from './services/workspace';
+import { CompanyChooser, LoginScreen, WorkspaceLoading } from './components/auth/WorkspaceGate';
+import { LegacyDataImport } from './components/auth/LegacyDataImport';
 import { generatePersonalizedMessage } from './data/mockOutreachData';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { filterBookingsForUser, mergeHiddenBookings } from './utils/bookingAccess';
@@ -56,15 +58,14 @@ const HelpModal = lazy(() => import('./components/modals/HelpModal').then((m) =>
 import { rebuildProductColorAssignments, registerOrGetProductColor } from './utils/productColorCoding';
 import { googleSheetSyncService } from './services/googleSheetSyncService';
 
-// The currently configured workspace is a real application setting, not a demo
-// organization list. Multi-company records remain supported when a real backend
-// is connected.
-const CURRENT_COMPANY: Company = {
-  id: 'travel-gear', name: 'SAKOS', industry: 'Travel & Outdoor',
-  tagline: 'Quản lý Creator & Booking', description: '', logo: 'TR',
+// Công ty = tenant của framework (lấy từ tài khoản đăng nhập). Không có công ty mặc định.
+const companyFromTenant = (t: WorkspaceTenant): Company => ({
+  id: t.tenantId, name: t.name, industry: '',
+  tagline: 'Quản lý Creator & Booking', description: '', logo: t.name.slice(0, 2).toUpperCase(),
   activeCampaignsCount: 0, creatorsCount: 0, membersCount: 1, currency: 'VND',
   aiBrandKnowledge: { brandVoice: '', targetAudience: '', coreValues: [], sampleBudgetMonthly: '', preferredPlatforms: ['TikTok'] }
-};
+});
+const LEGACY_BOOKINGS_KEY = 'kol_booking_operations_user_records';
 
 const PageLoader = () => (
   <div className="space-y-4 animate-pulse" aria-label="Đang tải nội dung">
@@ -103,7 +104,7 @@ const creatorsFromBookings = (records: BookingRecord[], companyId: string): Crea
 };
 
 function AppContent() {
-  const { currentUser, isApproved, isAdmin } = useAuth();
+  const { currentUser, isApproved, isAdmin, me, activeTenant, switchTenant, canWrite, isOwner } = useAuth();
 
   // Navigation & Workspace State
   const [currentRoute, setCurrentRoute] = useState<NavigationRoute>(() => {
@@ -111,8 +112,9 @@ function AppContent() {
     const supportedRoutes: NavigationRoute[] = ['dashboard', 'booking-operations', 'campaigns', 'creators', 'data-hub', 'outreach', 'kanban', 'analytics', 'agents', 'campaign-agent', 'companies', 'products', 'settings', 'booking-room', 'owner-control-center'];
     return supportedRoutes.includes(requestedView as NavigationRoute) ? requestedView as NavigationRoute : 'dashboard';
   });
-  const [companies, setCompanies] = useState<Company[]>([CURRENT_COMPANY]);
-  const [activeCompanyId, setActiveCompanyId] = useState<string>('travel-gear');
+  const companies = useMemo(() => (me?.tenants ?? []).map(companyFromTenant), [me]);
+  const activeCompanyId = activeTenant?.tenantId ?? '';
+  const [isChooserOpen, setIsChooserOpen] = useState(false);
 
   // Selected drill-down states
   const [selectedCreator, setSelectedCreator] = useState<Creator | null>(null);
@@ -127,24 +129,41 @@ function AppContent() {
   // Entities Data State
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [creators, setCreators] = useState<Creator[]>([]);
-  const [products, setProducts] = useState<Product[]>(STARGO_PRODUCTS);
+  const [products, setProducts] = useState<Product[]>([]);
   const [outreachItems, setOutreachItems] = useState<OutreachMessageItem[]>([]);
   const [outreachQueueItems, setOutreachQueueItems] = useState<OutreachQueueItem[]>([]);
   const [activityLogs, setActivityLogs] = useState<ActivityLogItem[]>([]);
   // Real bookings state initialized to empty array (Requirement 1 & 2: empty state until imported/created)
-  const [bookings, setBookings] = useState<BookingRecord[]>(() => {
-    try {
-      localStorage.removeItem('kol_booking_operations_records'); // Clear legacy mock data
-      const saved = localStorage.getItem('kol_booking_operations_user_records');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (e) {
-      console.warn('Could not load stored bookings:', e);
-    }
-    return [];
-  });
+  // Booking & sản phẩm lưu trên server theo công ty đang chọn (không còn localStorage dùng chung).
+  const [bookings, setBookings] = useState<BookingRecord[]>([]);
+  const [dataLoaded, setDataLoaded] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    Promise.all([records.list<BookingRecord>('bookings'), records.list<Product>('products')])
+      .then(([b, p]) => {
+        if (!alive) return;
+        setBookings(b);
+        setProducts(p);
+        setDataLoaded(true);
+      })
+      .catch((e) => console.warn('Không tải được dữ liệu công ty:', e));
+    return () => { alive = false; };
+  }, []);
+  const saveTimers = useRef<Record<string, number>>({});
+  const persist = (c: 'bookings' | 'products', items: unknown[]) => {
+    if (!canWrite) return;
+    window.clearTimeout(saveTimers.current[c]);
+    saveTimers.current[c] = window.setTimeout(() => {
+      replaceCollection(c, items).catch((e) => showToast('Chưa lưu được dữ liệu', e instanceof Error ? e.message : String(e), 'error'));
+    }, 800);
+  };
+  const productsLoadedRef = useRef(false);
+  useEffect(() => {
+    if (!dataLoaded) return;
+    if (!productsLoadedRef.current) { productsLoadedRef.current = true; return; }
+    persist('products', products);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products]);
   const bookingsRef = useRef(bookings);
   useEffect(() => { bookingsRef.current = bookings; }, [bookings]);
   const visibleBookings = filterBookingsForUser(bookings, isAdmin);
@@ -152,11 +171,7 @@ function AppContent() {
   const handleUpdateBookings = (incoming: BookingRecord[]) => {
     const newBookings = mergeHiddenBookings(bookingsRef.current, incoming, isAdmin);
     setBookings(newBookings);
-    try {
-      localStorage.setItem('kol_booking_operations_user_records', JSON.stringify(newBookings));
-    } catch (e) {
-      console.warn('Could not persist bookings:', e);
-    }
+    persist('bookings', newBookings);
   };
 
   // Keep every view on the same Sheet-backed booking state. Booking Operations
@@ -236,8 +251,7 @@ function AppContent() {
   const [filters, setFilters] = useState<SmartFilterState>(initialFilters);
 
   // Active Company Object
-  const activeCompany =
-    companies.find((c) => c.id === activeCompanyId) || companies[0] || CURRENT_COMPANY;
+  const activeCompany = companies.find((c) => c.id === activeCompanyId) || companies[0];
 
   // Helper for Toasts
   const showToast = (
@@ -259,15 +273,9 @@ function AppContent() {
   };
 
   // Workspace Switcher Handler
+  // Đổi công ty: App được mount lại (key theo công ty) nên mọi dữ liệu nạp lại từ đầu.
   const handleSwitchCompany = (company: Company) => {
-    setActiveCompanyId(company.id);
-    setSelectedCreator(null);
-    setSelectedCampaign(null);
-    showToast(
-      'Chuyển đổi workspace thành công',
-      `Đang làm việc trong không gian thương hiệu: ${company.name}`,
-      'success'
-    );
+    if (company.id !== activeCompanyId) switchTenant(company.id);
   };
 
   // Navigation Handler
@@ -459,9 +467,8 @@ function AppContent() {
       }
     };
 
-    setCompanies((prev) => [...prev, newComp]);
-    setActiveCompanyId(newComp.id);
-    showToast('Đã tạo Workspace Doanh Nghiệp', `Chào mừng bạn đến với ${newComp.name}`, 'success');
+    void newComp;
+    setIsChooserOpen(true);
   };
 
   // Add Product (Requirement 2 & 3: Assign unused colorKey from palette)
@@ -687,11 +694,8 @@ function AppContent() {
   // Filter creators for the active company
   // To provide rich UI feedback, if a company has creators assigned to it, show them;
   // If a company is newly created, show related creators or all creators tagged with that industry
-  const companyCreators = creators.filter((c) => {
-    if (c.companyId === activeCompany.id) return true;
-    // Also include creators matching company industry if fewer than 2
-    return false;
-  });
+  // Dữ liệu đã được server tách theo công ty, nên mọi creator đọc về đều thuộc công ty đang chọn.
+  const companyCreators = creators;
   const importedBookingCreators = creatorsFromBookings(visibleBookings, activeCompany.id);
   const storedByHandle = new Map(creators.map((creator) => [creator.username.replace(/^@/, '').toLowerCase(), creator]));
   const displayCreators = (importedBookingCreators.length > 0 ? importedBookingCreators : companyCreators).map((creator) => {
@@ -719,7 +723,7 @@ function AppContent() {
   const uniqueDisplayCreators = Array.from(new Map(displayCreators.map((creator) => [creator.username.replace(/^@/, '').toLowerCase(), creator])).values());
 
   // Filter campaigns for active company
-  const companyCampaigns = campaigns.filter((c) => c.companyId === activeCompany.id);
+  const companyCampaigns = campaigns;
   const displayCampaigns = companyCampaigns;
 
   // Gatekeeper: If user is not approved (e.g. PENDING, REJECTED, SUSPENDED), block all access!
@@ -751,6 +755,7 @@ function AppContent() {
           activeCompany={activeCompany}
           companies={companies}
           onSwitchCompany={handleSwitchCompany}
+          onOpenAddCompany={() => setIsChooserOpen(true)}
           onOpenHelp={() => setIsHelpModalOpen(true)}
           onOpenCreateCampaign={() => setIsCreateCampaignOpen(true)}
           onShowToast={showToast}
@@ -862,6 +867,10 @@ function AppContent() {
             ) : (
               /* Standard Routes */
               <>
+                {/* Chỉ chủ công ty, và chỉ khi công ty chưa có booking nào trên server (không ghi đè dữ liệu đang có). */}
+                {isOwner && dataLoaded && bookings.length === 0 && activeTenant && (
+                  <LegacyDataImport tenantId={activeTenant.tenantId} tenantName={activeTenant.name} toast={showToast} onImported={() => window.location.reload()} />
+                )}
                 {currentRoute === 'dashboard' && (
                   <DashboardPage
                     activeCompany={activeCompany}
@@ -977,11 +986,9 @@ function AppContent() {
                 {currentRoute === 'agents' && (
                   <AIAgentCenterPage
                     activeCompany={activeCompany}
-                    campaigns={campaigns}
                     creators={uniqueDisplayCreators}
+                    bookings={visibleBookings}
                     onNavigate={handleNavigate}
-                    onSelectCreator={handleSelectCreator}
-                    onShowToast={showToast}
                     onOpenCopilot={handleOpenCopilot}
                   />
                 )}
@@ -991,7 +998,7 @@ function AppContent() {
                     companies={companies}
                     activeCompany={activeCompany}
                     onSwitchCompany={handleSwitchCompany}
-                    onOpenAddCompany={() => setIsAddCompanyOpen(true)}
+                    onOpenAddCompany={() => setIsChooserOpen(true)}
                     onShowToast={showToast}
                   />
                 )}
@@ -1086,6 +1093,12 @@ function AppContent() {
         onAddCompany={handleAddCompany}
       />}
 
+      {isChooserOpen && (
+        <div className="fixed inset-0 z-[120] overflow-y-auto bg-slate-900/40">
+          <CompanyChooser onCancel={() => setIsChooserOpen(false)} onDone={() => setIsChooserOpen(false)} />
+        </div>
+      )}
+
       {isHelpModalOpen && <HelpModal
         isOpen={isHelpModalOpen}
         onClose={() => setIsHelpModalOpen(false)}
@@ -1098,10 +1111,19 @@ function AppContent() {
   );
 }
 
+/** Cổng vào: chưa đăng nhập → Google; chưa có công ty → chọn/vào/tạo công ty; có → app của đúng công ty đó. */
+function WorkspaceRouter() {
+  const { me, activeTenant } = useAuth();
+  if (me === undefined) return <WorkspaceLoading />;
+  if (me === null) return <LoginScreen />;
+  if (!activeTenant) return <CompanyChooser />;
+  return <AppContent key={activeTenant.tenantId} />;
+}
+
 export default function App() {
   return (
     <AuthProvider>
-      <AppContent />
+      <WorkspaceRouter />
     </AuthProvider>
   );
 }

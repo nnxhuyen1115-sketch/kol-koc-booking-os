@@ -1,5 +1,6 @@
 import { Creator } from '../../types';
 import { db } from './db';
+import { ServerCreatorRepository } from './ServerRepositories';
 
 export interface ICreatorRepository {
   initIfEmpty(defaultData: Creator[]): Promise<void>;
@@ -73,4 +74,6 @@ export class IndexedDBCreatorRepository implements ICreatorRepository {
   }
 }
 
-export const creatorRepository: ICreatorRepository = new IndexedDBCreatorRepository();
+// Dữ liệu creator lưu trên server theo công ty (xem ServerRepositories); IndexedDB chỉ còn để đọc dữ liệu cũ khi chuyển.
+export const creatorRepository: ICreatorRepository = new ServerCreatorRepository();
+export const legacyCreatorRepository: ICreatorRepository = new IndexedDBCreatorRepository();

@@ -95,7 +95,8 @@ async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT || 3000);
 
-  app.use(express.json());
+  // Đồng bộ dữ liệu cả công ty (vd 10.000 booking) cần body lớn hơn mặc định 100KB.
+  app.use(express.json({ limit: '25mb' }));
   registerCampaignAgentRoutes(app, process.env.CAMPAIGN_AGENT_DATA_DIR || path.join(__dirname, '.data'));
 
   // Framework đa tenant: SQLite trong .data/ (gitignore), đăng nhập Google, phân quyền kiểm tra ở server.

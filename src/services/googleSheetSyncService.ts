@@ -1,3 +1,4 @@
+import { getActiveTenantId } from './workspace';
 import { BookingRecord, BookingConflictField } from '../types';
 import { DEFAULT_GOOGLE_SHEET_CONFIG, DEFAULT_GOOGLE_SHEET_MAPPINGS } from '../data/mockBookingOperations';
 import { normalizeProductName, getCanonicalProductName, getOrRegisterProductColor, registerOrGetProductColor } from '../utils/productColorCoding';
@@ -71,14 +72,16 @@ export interface GoogleSheetConnectionState {
   totalSyncedRows?: number;
 }
 
-const STORAGE_CONN_KEY = 'kol_google_sheet_connection_v1';
+export const LEGACY_SHEET_CONN_KEY = 'kol_google_sheet_connection_v1';
+// Mỗi công ty một kết nối Sheet riêng: công ty khác không kéo nhầm Sheet của công ty này.
+const connKey = () => `${LEGACY_SHEET_CONN_KEY}:${getActiveTenantId() ?? 'none'}`;
 
 export class GoogleSheetSyncService {
   private config = { ...DEFAULT_GOOGLE_SHEET_CONFIG };
 
   public getConnectionConfig(): GoogleSheetConnectionState {
     try {
-      const stored = localStorage.getItem(STORAGE_CONN_KEY);
+      const stored = localStorage.getItem(connKey());
       if (stored) {
         return JSON.parse(stored);
       }
@@ -104,7 +107,7 @@ export class GoogleSheetSyncService {
       ...conn
     };
     try {
-      localStorage.setItem(STORAGE_CONN_KEY, JSON.stringify(updated));
+      localStorage.setItem(connKey(), JSON.stringify(updated));
     } catch (e) {
       console.warn('Failed to save Google Sheet connection state:', e);
     }
@@ -284,7 +287,7 @@ export class GoogleSheetSyncService {
 
       // Stable Product ID derived from the raw selected product. A blank product stays blank
       // and is shown as missing data rather than being invented during import.
-      const ws = context.companyId || 'travel-gear';
+      const ws = context.companyId || getActiveTenantId() || '';
       // A sheet context productId may describe the import source, not this row.
       // Resolve identity from the actual selected product on each row.
       const regProduct = product ? getOrRegisterProductColor(product, undefined, ws) : null;
@@ -397,7 +400,7 @@ export class GoogleSheetSyncService {
 
       records.push({
         bookingRecordId,
-        companyId: context.companyId || 'travel-gear',
+        companyId: context.companyId || getActiveTenantId() || '',
         campaignId: context.campaignId || '',
         campaignName,
         productId,

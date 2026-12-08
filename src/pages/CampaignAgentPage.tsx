@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
 import { AlertTriangle, Bot, MessageCircle, Building2, Check, ChevronRight, Loader2, LogIn, LogOut, Play, RefreshCw, Search, Shield, ThumbsDown, Trash2, Upload, UserPlus, X } from 'lucide-react';
 // Chỉ import kiểu (bị xóa khi build) — giao diện nói chuyện với framework qua /api/fw.
 import type { Campaign, CampaignBrief, CampaignStatus, ResearchRound, StatusEvent } from '../framework/core/campaign/model';
@@ -103,7 +104,9 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
   toast.current = onShowToast;
   const notify = useCallback<Toast>((t, m, k) => toast.current(t, m, k), []);
   const [me, setMe] = useState<Me | null | 'anon'>(null);
-  const [tenantId, setTenantId] = useState<string | null>(() => localStorage.getItem('fw.tenant'));
+  // Công ty đang chọn là của cả app (thanh trên cùng); đổi ở đây là đổi cho cả app.
+  const { activeTenant: appTenant, switchTenant } = useAuth();
+  const [tenantId, setTenantId] = useState<string | null>(() => appTenant?.tenantId ?? localStorage.getItem('fw.tenant'));
   const [suggestions, setSuggestions] = useState<CampaignSuggestion[]>([]);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [channels, setChannels] = useState<ChannelInfo[]>([]);
@@ -244,7 +247,7 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
         <div className="flex items-center gap-2">
           <label className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white pl-2.5 pr-1 py-1">
             <Building2 className="w-3.5 h-3.5 text-slate-400" />
-            <select aria-label="Công ty" className="text-xs font-semibold text-slate-800 bg-transparent outline-none py-0.5 max-w-[180px]" value={tenant.tenantId} onChange={(e) => (e.target.value === '__new' ? setCreating(true) : setTenantId(e.target.value))}>
+            <select aria-label="Công ty" className="text-xs font-semibold text-slate-800 bg-transparent outline-none py-0.5 max-w-[180px]" value={tenant.tenantId} onChange={(e) => (e.target.value === '__new' ? setCreating(true) : switchTenant(e.target.value))}>
               {me.tenants.map((t) => <option key={t.tenantId} value={t.tenantId}>{t.name}</option>)}
               <option value="__new">+ {me.isPlatformAdmin ? 'Tạo công ty mới' : 'Đăng ký thêm công ty'}</option>
             </select>

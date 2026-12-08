@@ -276,6 +276,35 @@ const MIGRATIONS: string[] = [
     updated_at  TEXT NOT NULL,
     PRIMARY KEY (tenant_id, external_id)
   );
+  `,
+  // 9: dữ liệu vận hành của app theo công ty (booking, creator, campaign, sản phẩm…) + vào công ty bằng mã mời / yêu cầu.
+  `
+  CREATE TABLE tenant_records (
+    tenant_id   TEXT NOT NULL REFERENCES tenants(tenant_id),
+    collection  TEXT NOT NULL,
+    record_id   TEXT NOT NULL,
+    data        TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    updated_by  TEXT,
+    PRIMARY KEY (tenant_id, collection, record_id)
+  );
+  CREATE TABLE tenant_join_codes (
+    tenant_id   TEXT PRIMARY KEY REFERENCES tenants(tenant_id),
+    code_hash   TEXT NOT NULL,
+    created_by  TEXT REFERENCES users(user_id),
+    created_at  TEXT NOT NULL
+  );
+  CREATE TABLE tenant_join_requests (
+    id          TEXT PRIMARY KEY,
+    tenant_id   TEXT NOT NULL REFERENCES tenants(tenant_id),
+    user_id     TEXT NOT NULL REFERENCES users(user_id),
+    status      TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    decided_by  TEXT REFERENCES users(user_id),
+    decided_at  TEXT,
+    reason      TEXT
+  );
+  CREATE UNIQUE INDEX tenant_join_requests_one_pending ON tenant_join_requests(tenant_id, user_id) WHERE status = 'pending';
   `
 ];
 

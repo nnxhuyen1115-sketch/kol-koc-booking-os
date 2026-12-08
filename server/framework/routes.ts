@@ -12,6 +12,7 @@ import { ResearchFailedError, researchService } from '../../src/framework/app/re
 import { bookingService } from '../../src/framework/app/bookingService';
 import { creatorListRepo } from '../../src/framework/storage/creatorListStore';
 import { createOnboardingStore, NotPlatformAdminError, OnboardingError } from '../../src/framework/storage/onboardingStore';
+import { createWorkspaceStore, isCollection, JoinError, tenantRecords } from '../../src/framework/storage/workspaceStore';
 import crypto from 'node:crypto';
 import { InvalidTransitionError } from '../../src/framework/core/campaign/stateMachine';
 import { ConflictError, NotFoundError } from '../../src/framework/storage/campaignStore';
@@ -37,6 +38,7 @@ const clearSessionCookie = (res: Response) => res.setHeader('Set-Cookie', `${SES
 export const sendError = (res: Response, e: unknown) => {
   if (e instanceof ForbiddenError || e instanceof NotPlatformAdminError) return res.status(403).json({ message: e.message });
   if (e instanceof OnboardingError) return res.status(409).json({ message: e.message });
+  if (e instanceof JoinError) return res.status(400).json({ message: e.message });
   if (e instanceof ConfigValidationError) return res.status(400).json({ message: 'Config không hợp lệ.', errors: e.errors });
   if (e instanceof TemplateValidationError) return res.status(400).json({ message: 'Template không hợp lệ.', errors: e.errors });
   if (e instanceof NotFoundError) return res.status(404).json({ message: e.message });
@@ -125,12 +127,14 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
       user,
       tenants: platform.tenantsOfUser(user.userId).map((t) => ({ tenantId: t.tenantId, name: t.name, companyId: t.companyId, roles: t.roles })),
       isPlatformAdmin: onboarding.isAdmin(user.userId),
-      requests: onboarding.mine(user.userId)
+      requests: onboarding.mine(user.userId),
+      joinRequests: workspace.mine(user.userId)
     });
   });
 
   // ---------- Công ty tự đăng ký, quản trị nền tảng duyệt ----------
   const onboarding = createOnboardingStore(db);
+  const workspace = createWorkspaceStore(db);
   const wrap =
     (fn: (req: FrameworkRequest) => unknown) =>
     async (req: FrameworkRequest, res: Response) => {
@@ -384,6 +388,43 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
     assertCan(req.fwTenant!, 'tenant.manage');
     creatorListRepo(db, req.fwTenant!.tenantId).clear();
     req.fwScope!.audit({ actorUserId: req.fwUser!.userId, action: 'creator_list.clear' });
+    return { ok: true };
+  }));
+  // ---------- Vào công ty: tên + mã mời (vào ngay) hoặc chỉ tên (chủ công ty duyệt) ----------
+  app.post('/api/fw/join', authed, wrap((req) => workspace.join(req.fwUser!.userId, req.body ?? {})));
+  app.post('/api/fw/join-requests/:id/cancel', authed, wrap((req) => (workspace.cancel(req.fwUser!.userId, String(req.params.id)), { ok: true })));
+  app.get(`${T}/join-code`, ...tenantRead, route((req) => (assertCan(req.fwTenant!, 'tenant.manage'), workspace.codeInfo(req.fwTenant!.tenantId))));
+  // Mã chỉ hiện đúng một lần khi tạo; server chỉ giữ bản băm.
+  app.post(`${T}/join-code`, ...tenantRead, route((req) => (assertCan(req.fwTenant!, 'tenant.manage'), { code: workspace.rotateCode(req.fwTenant!.tenantId, req.fwUser!.userId) })));
+  app.delete(`${T}/join-code`, ...tenantRead, route((req) => (assertCan(req.fwTenant!, 'tenant.manage'), workspace.revokeCode(req.fwTenant!.tenantId, req.fwUser!.userId), { ok: true })));
+  app.get(`${T}/join-requests`, ...tenantRead, route((req) => (assertCan(req.fwTenant!, 'tenant.manage'), workspace.pending(req.fwTenant!.tenantId))));
+  app.post(`${T}/join-requests/:id/approve`, ...tenantRead, route((req) => {
+    assertCan(req.fwTenant!, 'tenant.manage');
+    const roles = Array.isArray(req.body?.roles) ? req.body.roles.filter(isRole) : ['viewer'];
+    return workspace.decide(req.fwTenant!.tenantId, String(req.params.id), req.fwUser!.userId, { approve: true, roles });
+  }));
+  app.post(`${T}/join-requests/:id/reject`, ...tenantRead, route((req) => {
+    assertCan(req.fwTenant!, 'tenant.manage');
+    return workspace.decide(req.fwTenant!.tenantId, String(req.params.id), req.fwUser!.userId, { approve: false, reason: req.body?.reason });
+  }));
+
+  // ---------- Dữ liệu vận hành của app theo công ty: thành viên đọc; owner/approver ghi ----------
+  const RECORD_ID_KEY: Record<string, string> = { bookings: 'bookingRecordId', creators: 'id', campaigns: 'id', products: 'id', imports: 'id' };
+  const col = (req: FrameworkRequest) => {
+    const c = String(req.params.collection);
+    if (!isCollection(c)) throw new JoinError('Loại dữ liệu không hợp lệ.');
+    return c;
+  };
+  app.get(`${T}/records/:collection`, ...tenantRead, route((req) => tenantRecords(db, req.fwTenant!.tenantId).list(col(req))));
+  app.post(`${T}/records/:collection`, ...tenantRead, route((req) => {
+    assertCan(req.fwTenant!, 'campaign.write');
+    const c = col(req);
+    const records = Array.isArray(req.body?.records) ? req.body.records : [];
+    return tenantRecords(db, req.fwTenant!.tenantId).put(c, records, RECORD_ID_KEY[c], req.fwUser!.userId, req.body?.replace === true);
+  }));
+  app.delete(`${T}/records/:collection/:id`, ...tenantRead, route((req) => {
+    assertCan(req.fwTenant!, 'campaign.write');
+    tenantRecords(db, req.fwTenant!.tenantId).remove(col(req), String(req.params.id));
     return { ok: true };
   }));
   app.get(`${T}/notifications`, ...tenantRead, route((req) => bsvc(req).notifications()));

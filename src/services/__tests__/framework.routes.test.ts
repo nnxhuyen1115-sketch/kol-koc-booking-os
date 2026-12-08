@@ -30,7 +30,8 @@ const start = async (fakeFetch?: typeof fetch) => {
     owner: platform.upsertUser('owner@acme.test'),
     approver: platform.upsertUser('approver@acme.test'),
     viewer: platform.upsertUser('viewer@acme.test'),
-    other: platform.upsertUser('owner@globex.test')
+    other: platform.upsertUser('owner@globex.test'),
+    newbie: platform.upsertUser('newbie@nowhere.test')
   };
   tenantScope(db, 'acme').setMember(users.owner.userId, ['owner'], null);
   tenantScope(db, 'acme').setMember(users.approver.userId, ['approver'], null);
@@ -429,5 +430,93 @@ test('quản trị lần đầu: nhận quyền bằng mã in ở console (khôn
     assert.ok(me.tenants.some((t: { tenantId: string; roles: string[] }) => t.tenantId === 'cong-ty-cua-toi' && t.roles.includes('owner')));
   } finally {
     await s!.close();
+  }
+});
+
+test('vào công ty bằng tên + mã mời: đúng → viewer ngay; sai tên/mã cùng một lỗi; 5 lần sai bị khóa; đổi mã thì mã cũ hết hiệu lực', async () => {
+  const s = await start();
+  const A = '/api/fw/tenants/acme';
+  try {
+    // Chỉ owner tạo mã; mã hiện một lần, server chỉ giữ băm.
+    assert.equal((await s.call('approver', 'POST', `${A}/join-code`, {})).status, 403);
+    const { code } = await (await s.call('owner', 'POST', `${A}/join-code`, {})).json();
+    assert.match(code, /^ACME-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    assert.ok(!JSON.stringify(s.db.prepare('SELECT * FROM tenant_join_codes').all()).includes(code));
+    assert.deepEqual(Object.keys(await (await s.call('owner', 'GET', `${A}/join-code`)).json()).sort(), ['active', 'createdAt']);
+
+    const wrongName = await s.call('newbie', 'POST', '/api/fw/join', { companyName: 'Không Có', code });
+    const wrongCode = await s.call('newbie', 'POST', '/api/fw/join', { companyName: 'acme', code: 'ACME-AAAA-AAAA' });
+    assert.equal(wrongName.status, 400);
+    assert.equal((await wrongName.json()).message, (await wrongCode.json()).message, 'không lộ công ty nào tồn tại qua mã');
+    assert.equal((await s.call('newbie', 'GET', `${A}/records/bookings`)).status, 404);
+
+    // Tên không phân biệt hoa/thường; mã không phân biệt hoa/thường, gạch nối.
+    const ok = await (await s.call('newbie', 'POST', '/api/fw/join', { companyName: 'ACME', code: code.toLowerCase().replace(/-/g, ' ') })).json();
+    assert.equal(ok.joined, true);
+    const me = await (await s.call('newbie', 'GET', '/api/fw/me')).json();
+    assert.deepEqual(me.tenants.map((t: { tenantId: string; roles: string[] }) => [t.tenantId, t.roles]), [['acme', ['viewer']]]);
+    // Viewer đọc được dữ liệu, không ghi được.
+    assert.equal((await s.call('newbie', 'GET', `${A}/records/bookings`)).status, 200);
+    assert.equal((await s.call('newbie', 'POST', `${A}/records/bookings`, { records: [{ bookingRecordId: 'x' }] })).status, 403);
+
+    // Đổi mã: mã cũ không còn vào được (thử bằng người khác).
+    await s.call('owner', 'POST', `${A}/join-code`, {});
+    assert.equal((await s.call('other', 'POST', '/api/fw/join', { companyName: 'acme', code })).status, 400);
+    // Giới hạn đoán mã.
+    for (let i = 0; i < 4; i++) await s.call('other', 'POST', '/api/fw/join', { companyName: 'acme', code: `ACME-BBBB-BBB${i}` });
+    const locked = await (await s.call('other', 'POST', '/api/fw/join', { companyName: 'acme', code: 'ACME-CCCC-CCCC' })).json();
+    assert.match(locked.message, /sai quá nhiều lần/);
+    // Thu hồi mã: không còn ai vào bằng mã được.
+    assert.equal((await s.call('owner', 'DELETE', `${A}/join-code`, {})).status, 200);
+    assert.equal((await (await s.call('owner', 'GET', `${A}/join-code`)).json()).active, false);
+  } finally {
+    await s.close();
+  }
+});
+
+test('vào công ty chỉ bằng tên: tạo yêu cầu, chưa được xem gì; chỉ owner công ty đó duyệt; owner công ty khác không duyệt được', async () => {
+  const s = await start();
+  const A = '/api/fw/tenants/acme';
+  try {
+    const r = await (await s.call('newbie', 'POST', '/api/fw/join', { companyName: 'Acme' })).json();
+    assert.equal(r.joined, false);
+    assert.equal(r.request.status, 'pending');
+    // Gửi lại không tạo trùng.
+    assert.equal((await (await s.call('newbie', 'POST', '/api/fw/join', { companyName: 'acme' })).json()).request.id, r.request.id);
+    assert.equal((await s.call('newbie', 'GET', `${A}/records/creators`)).status, 404, 'chờ duyệt thì chưa xem được');
+    assert.equal((await (await s.call('newbie', 'GET', '/api/fw/me')).json()).joinRequests[0].status, 'pending');
+    // Owner thấy thông báo + danh sách chờ.
+    assert.ok(channelRepo(s.db, 'acme').notifications().some((n) => n.kind === 'member.join_request'));
+    assert.equal((await s.call('viewer', 'GET', `${A}/join-requests`)).status, 403);
+    assert.equal((await (await s.call('owner', 'GET', `${A}/join-requests`)).json()).length, 1);
+    // Owner Globex không duyệt hộ được (khác tenant → 404/400).
+    assert.notEqual((await s.call('other', 'POST', `/api/fw/tenants/globex/join-requests/${r.request.id}/approve`, {})).status, 200);
+    const ok = await s.call('owner', 'POST', `${A}/join-requests/${r.request.id}/approve`, { roles: ['viewer'] });
+    assert.equal(ok.status, 200);
+    assert.equal((await s.call('newbie', 'GET', `${A}/records/creators`)).status, 200);
+    // Tên không tồn tại → báo không tìm thấy.
+    assert.equal((await s.call('other', 'POST', '/api/fw/join', { companyName: 'Không Có Thật' })).status, 400);
+  } finally {
+    await s.close();
+  }
+});
+
+test('dữ liệu app theo công ty: Acme ghi booking/creator, Globex không thấy; replace thay cả danh sách; loại dữ liệu lạ bị chặn', async () => {
+  const s = await start();
+  try {
+    const put = (who: 'owner' | 'other', t: string, c: string, records: unknown[], replace = false) => s.call(who, 'POST', `/api/fw/tenants/${t}/records/${c}`, { records, replace });
+    assert.equal((await put('owner', 'acme', 'bookings', [{ bookingRecordId: 'BK-1', creatorName: 'A' }, { bookingRecordId: 'BK-2' }])).status, 200);
+    assert.equal((await put('owner', 'acme', 'creators', [{ id: 'c1', username: '@a' }])).status, 200);
+    assert.equal((await (await s.call('owner', 'GET', '/api/fw/tenants/acme/records/bookings')).json()).length, 2);
+    assert.equal((await (await s.call('other', 'GET', '/api/fw/tenants/globex/records/bookings')).json()).length, 0);
+    assert.equal((await s.call('other', 'GET', '/api/fw/tenants/acme/records/bookings')).status, 404);
+    assert.equal((await put('other', 'acme', 'bookings', [{ bookingRecordId: 'hack' }])).status, 404);
+    await put('owner', 'acme', 'bookings', [{ bookingRecordId: 'BK-3' }], true);
+    assert.deepEqual((await (await s.call('owner', 'GET', '/api/fw/tenants/acme/records/bookings')).json()).map((b: { bookingRecordId: string }) => b.bookingRecordId), ['BK-3']);
+    assert.equal((await put('owner', 'acme', 'secrets', [{ id: 'x' }])).status, 400);
+    assert.equal((await put('owner', 'acme', 'bookings', [{ khongCoId: 1 }])).status, 400);
+    assert.equal((await s.call('owner', 'DELETE', '/api/fw/tenants/acme/records/bookings/BK-3', {})).status, 200);
+  } finally {
+    await s.close();
   }
 });

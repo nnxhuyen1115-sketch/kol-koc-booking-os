@@ -1,5 +1,6 @@
 import { Campaign } from '../../types';
 import { db } from './db';
+import { ServerCampaignRepository } from './ServerRepositories';
 
 export interface ICampaignRepository {
   initIfEmpty(defaultCampaigns: Campaign[]): Promise<void>;
@@ -49,4 +50,5 @@ export class IndexedDBCampaignRepository implements ICampaignRepository {
   }
 }
 
-export const campaignRepository: ICampaignRepository = new IndexedDBCampaignRepository();
+export const campaignRepository: ICampaignRepository = new ServerCampaignRepository();
+export const legacyCampaignRepository: ICampaignRepository = new IndexedDBCampaignRepository();

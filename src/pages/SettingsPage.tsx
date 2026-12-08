@@ -31,7 +31,7 @@ import { useAuth, ALL_PERMISSION_MODULES } from '../context/AuthContext';
 import { ApprovalModal } from '../components/auth/ApprovalModal';
 import { RejectReasonModal } from '../components/auth/RejectReasonModal';
 import { EditMemberModal } from '../components/auth/EditMemberModal';
-import { SimulateGoogleLoginModal } from '../components/auth/SimulateGoogleLoginModal';
+import { CompanyAccessPanel } from '../components/auth/CompanyAccessPanel';
 import { PrivateVaultPanel } from '../components/settings/PrivateVaultPanel';
 
 interface SettingsPageProps {
@@ -59,7 +59,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     updateUserRole,
     updateUserPermissions,
     removeUser,
+    inviteUser,
   } = useAuth();
+  const [inviteEmail, setInviteEmail] = useState('');
 
   // General state
   const [companyName, setCompanyName] = useState(activeCompany.name);
@@ -272,386 +274,47 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {/* Tab 1: Members & Permissions with OWNER APPROVAL */}
       {activeTab === 'members' && (
-        <div className="space-y-6 text-xs">
-          {/* Current Active Account Header Card */}
-          <div className="bg-gradient-to-r from-rose-50/80 via-pink-50/40 to-purple-50/40 border border-rose-200/80 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
-            <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-rose-600 to-pink-600 text-white font-black flex items-center justify-center text-sm shadow-md shadow-rose-300 ring-2 ring-white">
-                {currentUser.initials}
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-black text-slate-900">{currentUser.name}</span>
-                  {currentUser.isOwner ? (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-2xs">
-                      👑 OWNER (Toàn quyền)
-                    </span>
-                  ) : (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">
-                      {currentUser.role}
-                    </span>
-                  )}
-                  <span className="text-[10px] text-slate-500 font-medium hidden sm:inline">
-                    • {currentUser.title}
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 text-xs">
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-slate-900">Thành viên {activeCompany.name} ({allUsers.length})</h2>
+              <span className="text-[11px] text-slate-400">Bạn: {currentUser.role === 'OWNER' ? 'Chủ công ty' : currentUser.role === 'ADMIN' ? 'Người duyệt' : 'Người xem'}</span>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {allUsers.map((m) => (
+                <div key={m.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <span className="w-7 h-7 rounded-full bg-violet-100 text-violet-700 text-[10px] font-bold flex items-center justify-center">{m.initials}</span>
+                  <span className="flex-1 min-w-[160px]">
+                    <span className="block font-semibold text-slate-800">{m.name}</span>
+                    <span className="block text-[10px] text-slate-400">{m.email}</span>
                   </span>
+                  {isOwner && m.id !== currentUser.id ? (
+                    <>
+                      <select className="rounded-lg border border-slate-200 px-2 py-1" value={m.role ?? 'VIEWER'} onChange={(e) => updateUserRole(m.id, e.target.value as UserRole)}>
+                        <option value="OWNER">Chủ công ty</option>
+                        <option value="ADMIN">Người duyệt</option>
+                        <option value="VIEWER">Người xem</option>
+                      </select>
+                      <button className="text-slate-400 hover:text-rose-600 underline" onClick={() => confirm(`Gỡ ${m.email} khỏi ${activeCompany.name}?`) && removeUser(m.id)}>Gỡ</button>
+                    </>
+                  ) : (
+                    <span className="text-[11px] text-slate-500">{m.role === 'OWNER' ? 'Chủ công ty' : m.role === 'ADMIN' ? 'Người duyệt' : 'Người xem'}</span>
+                  )}
                 </div>
-                <div className="text-[11px] text-slate-500 font-mono mt-0.5">{currentUser.email}</div>
-                <div className="text-[11px] text-rose-700 font-medium mt-0.5 flex items-center gap-1">
-                  <span>Workspace hiện tại: <strong>{currentUser.workspaceMembership}</strong></span>
-                </div>
-              </div>
+              ))}
             </div>
-
-            <div className="flex items-center gap-2 self-end sm:self-auto">
-              <button
-                onClick={() => setIsSimulateModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-white text-rose-700 font-bold rounded-xl border border-rose-200 hover:bg-rose-50 transition-colors shadow-2xs"
-                title="Mời thành viên đăng nhập bằng Google để phê duyệt quyền"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>+ Mời thành viên</span>
-              </button>
-            </div>
-          </div>
-
-          {/* SECTION 1: YÊU CẦU TRUY CẬP (ACCESS REQUESTS) */}
-          <div className="bg-white rounded-2xl border border-rose-200/80 p-5 shadow-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-rose-100">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold">
-                  <Clock className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-black text-slate-900 tracking-tight">YÊU CẦU TRUY CẬP</h3>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
-                      {pendingRequests.length} yêu cầu mới
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-500">
-                    Tài khoản mới đăng nhập qua Google phải được Owner (Xuân Huyền) phê duyệt trước khi được truy cập dữ liệu
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {pendingRequests.length === 0 ? (
-              <div className="py-8 text-center bg-slate-50/60 rounded-xl border border-dashed border-slate-200">
-                <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
-                <div className="font-bold text-slate-700">Không có yêu cầu nào đang chờ duyệt</div>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  Mọi tài khoản yêu cầu truy cập đã được xử lý xong.
-                </p>
-                <button
-                  onClick={() => setIsSimulateModalOpen(true)}
-                  className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 text-rose-700 font-bold rounded-xl border border-rose-200 hover:bg-rose-100 transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Mời thành viên đăng nhập Google</span>
-                </button>
-              </div>
-            ) : (
-              <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50/80 text-[11px] text-slate-500 font-bold border-b border-slate-200">
-                      <th className="p-3">Người dùng</th>
-                      <th className="p-3">Email</th>
-                      <th className="p-3">Workspace yêu cầu</th>
-                      <th className="p-3">Thời gian yêu cầu</th>
-                      <th className="p-3">Trạng thái</th>
-                      <th className="p-3 text-right">Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-slate-700">
-                    {pendingRequests.map((req) => (
-                      <tr key={req.id} className="hover:bg-rose-50/30 transition-colors">
-                        <td className="p-3">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 font-bold flex items-center justify-center text-xs">
-                              {req.initials}
-                            </div>
-                            <span className="font-bold text-slate-900">{req.userName}</span>
-                          </div>
-                        </td>
-                        <td className="p-3 font-mono text-[11px] text-slate-600">{req.email}</td>
-                        <td className="p-3 font-semibold text-rose-700">{req.workspaceName}</td>
-                        <td className="p-3 text-slate-500 font-medium">{req.requestedAt}</td>
-                        <td className="p-3">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                            Chờ duyệt
-                          </span>
-                        </td>
-                        <td className="p-3 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              onClick={() => setPreviewRequest(req)}
-                              className="px-2.5 py-1 rounded-lg text-slate-600 bg-slate-100 hover:bg-slate-200 font-semibold text-[11px] transition-colors"
-                            >
-                              Xem
-                            </button>
-                            <button
-                              onClick={() => setSelectedRequestForApproval(req)}
-                              className="px-3 py-1 rounded-lg text-white bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 font-bold text-[11px] shadow-2xs transition-all flex items-center gap-1"
-                            >
-                              <Check className="w-3 h-3" />
-                              <span>Duyệt</span>
-                            </button>
-                            <button
-                              onClick={() => setSelectedRequestForReject(req)}
-                              className="px-2.5 py-1 rounded-lg text-rose-700 bg-rose-50 hover:bg-rose-100 font-semibold text-[11px] transition-colors"
-                            >
-                              Từ chối
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            {isOwner && (
+              <div className="flex gap-2 rounded-xl bg-slate-50 p-2">
+                <input className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5" type="email" placeholder="Mời trực tiếp bằng email Google" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />
+                <button className="rounded-lg bg-rose-600 px-3 font-semibold text-white disabled:opacity-50" disabled={!inviteEmail.includes('@')} onClick={() => { inviteUser('', inviteEmail.trim()); onShowToast('Đã mời', `${inviteEmail} đăng nhập Google bằng đúng email này là vào được (Người xem).`, 'success'); setInviteEmail(''); }}>Mời</button>
               </div>
             )}
-          </div>
-
-          {/* SECTION 2: DANH SÁCH THÀNH VIÊN & PHÂN QUYỀN (TEAM MEMBERS) */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Danh Sách Thành Viên & Trạng Thái Truy Cập</h3>
-                <p className="text-[11px] text-slate-400">
-                  Quản lý quyền hạn chi tiết, tạm khóa hoặc thu hồi quyền nhân sự
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-slate-500 font-medium">
-                  Tổng: <strong>{allUsers.length}</strong> tài khoản
-                </span>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto border border-slate-200 rounded-xl">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 text-[11px] text-slate-500 font-bold border-b border-slate-200">
-                    <th className="p-3">Thành viên</th>
-                    <th className="p-3">Vai trò (Role)</th>
-                    <th className="p-3">Workspace</th>
-                    <th className="p-3">Hoạt động gần nhất</th>
-                    <th className="p-3">Trạng thái (Status)</th>
-                    <th className="p-3 text-right">Thao tác (Actions)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {allUsers.map((m) => {
-                    const isSelf = m.id === currentUser.id;
-                    return (
-                      <tr
-                        key={m.id}
-                        className={`hover:bg-slate-50 transition-colors ${
-                          isSelf ? 'bg-rose-50/25' : ''
-                        }`}
-                      >
-                        <td className="p-3">
-                          <div className="flex items-center gap-2.5">
-                            <div
-                              className={`w-9 h-9 rounded-xl font-bold flex items-center justify-center text-xs shadow-2xs ${
-                                m.isOwner
-                                  ? 'bg-gradient-to-tr from-purple-600 to-pink-600 text-white'
-                                  : m.role === 'ADMIN'
-                                  ? 'bg-indigo-600 text-white'
-                                  : 'bg-slate-100 text-slate-700'
-                              }`}
-                            >
-                              {m.initials}
-                            </div>
-                            <div>
-                              <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                                <span>{m.name}</span>
-                                {m.isOwner && (
-                                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-purple-100 text-purple-800 font-extrabold">
-                                    OWNER
-                                  </span>
-                                )}
-                                {isSelf && (
-                                  <span className="text-[9px] px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 font-bold">
-                                    Bạn
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[11px] text-slate-400 font-mono">{m.email}</div>
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Role Badge */}
-                        <td className="p-3">
-                          {m.role === 'OWNER' || m.isOwner ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-2xs">
-                              👑 OWNER
-                            </span>
-                          ) : m.role === 'ADMIN' ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                              ADMIN
-                            </span>
-                          ) : m.role === 'MEMBER' ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                              MEMBER
-                            </span>
-                          ) : m.role === 'VIEWER' ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                              VIEWER
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-400">
-                              Chưa cấp
-                            </span>
-                          )}
-                        </td>
-
-                        <td className="p-3 font-medium text-slate-700">{m.workspaceMembership}</td>
-                        <td className="p-3 text-slate-400 text-[11px]">{m.lastActive || 'Chưa đăng nhập'}</td>
-
-                        {/* Status Badge with requested color palette:
-                            Approved: Mint
-                            Pending: Amber
-                            Rejected: Soft Red
-                            Suspended: Gray / Rose
-                        */}
-                        <td className="p-3">
-                          {m.status === 'APPROVED' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              <Check className="w-3 h-3" />
-                              Active (Đã duyệt)
-                            </span>
-                          )}
-                          {m.status === 'PENDING' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                              <Clock className="w-3 h-3" />
-                              Chờ duyệt
-                            </span>
-                          )}
-                          {m.status === 'REJECTED' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                              <XCircle className="w-3 h-3" />
-                              Từ chối
-                            </span>
-                          )}
-                          {m.status === 'SUSPENDED' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-300">
-                              <Lock className="w-3 h-3 text-slate-500" />
-                              Tạm khóa
-                            </span>
-                          )}
-                        </td>
-
-                        {/* Actions */}
-                        <td className="p-3 text-right">
-                          {m.isOwner ? (
-                            <span className="text-[11px] font-semibold text-purple-700 italic">
-                              Chủ sở hữu hệ thống
-                            </span>
-                          ) : (
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                onClick={() => setSelectedMemberForEdit(m)}
-                                className="p-1.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
-                                title="Chỉnh sửa vai trò & phân quyền"
-                              >
-                                <Sliders className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => handleSuspendToggle(m)}
-                                className={`p-1.5 rounded-lg transition-colors ${
-                                  m.status === 'SUSPENDED'
-                                    ? 'text-emerald-600 hover:bg-emerald-50'
-                                    : 'text-amber-600 hover:bg-amber-50'
-                                }`}
-                                title={m.status === 'SUSPENDED' ? 'Mở khóa tài khoản' : 'Tạm khóa tài khoản'}
-                              >
-                                {m.status === 'SUSPENDED' ? (
-                                  <Unlock className="w-3.5 h-3.5" />
-                                ) : (
-                                  <Lock className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                              <button
-                                onClick={() => handleRemove(m)}
-                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                                title="Xóa quyền truy cập"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* SECTION 3: BẢNG PHÂN CẤP VAI TRÒ (RBAC CONSTITUTION) */}
-          <div className="bg-slate-50/80 rounded-2xl border border-slate-200/80 p-5 space-y-3">
-            <h4 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-              <Shield className="w-4 h-4 text-rose-600" />
-              <span>Nguyên Tắc Phân Quyền Vai Trò (RBAC & Owner Protection)</span>
-            </h4>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              <div className="p-3 bg-white rounded-xl border border-purple-200 space-y-1">
-                <div className="font-bold text-purple-900 flex items-center gap-1">
-                  <span>👑 OWNER</span>
-                  <span className="text-[10px] text-purple-600 font-normal">(Xuân Huyền)</span>
-                </div>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  Toàn quyền hệ thống: duyệt/từ chối tài khoản mới, phân quyền, khóa thành viên, quản lý workspace và tích hợp AI. Bất khả xâm phạm.
-                </p>
-              </div>
-
-              <div className="p-3 bg-white rounded-xl border border-indigo-200 space-y-1">
-                <div className="font-bold text-indigo-900">🛡️ ADMIN</div>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  Quản lý creator, campaign, outreach, analytics và vận hành team. Không được xóa hoặc thay đổi quyền của Owner.
-                </p>
-              </div>
-
-              <div className="p-3 bg-white rounded-xl border border-blue-200 space-y-1">
-                <div className="font-bold text-blue-900">👤 MEMBER</div>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  Xem và cập nhật KOC/chiến dịch được phân công, thực hiện outreach, theo dõi mã vận đơn và link Air clip.
-                </p>
-              </div>
-
-              <div className="p-3 bg-white rounded-xl border border-slate-200 space-y-1">
-                <div className="font-bold text-slate-800">👁️ VIEWER</div>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  Chỉ có quyền đọc (Read-only) báo cáo và hồ sơ KOC. Không thể chỉnh sửa dữ liệu, gửi outreach hay import file.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* SECTION 4: SUPABASE AUTH & RLS READY BANNER */}
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 border border-emerald-200 flex items-start gap-3">
-            <Database className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-            <div>
-              <div className="font-bold text-emerald-950 text-xs flex items-center gap-2">
-                <span>Kiến trúc phân quyền sẵn sàng kết nối Supabase Auth & Row-Level Security (RLS)</span>
-                <span className="px-1.5 py-0.2 rounded bg-emerald-200 text-emerald-800 text-[10px]">
-                  Production Ready
-                </span>
-              </div>
-              <p className="text-[11px] text-emerald-800/90 mt-0.5 leading-relaxed">
-                Tất cả quy tắc Owner Approval, Account Status (PENDING, APPROVED, REJECTED, SUSPENDED) và bảng PermissionModule được tách lớp hoàn toàn trong <code>AuthContext</code>. Khi triển khai backend, UI này sẽ gọi trực tiếp Supabase Auth Trigger và áp dụng PostgreSQL RLS Policies mà không cần viết lại bất kỳ component nào.
-              </p>
-            </div>
-          </div>
+            <p className="text-[11px] text-slate-400">Chủ công ty: toàn quyền, quản lý thành viên. Người duyệt: sửa dữ liệu, duyệt danh sách KOC. Người xem: chỉ xem.</p>
+          </section>
+          <CompanyAccessPanel tenantId={activeCompany.id} companyName={activeCompany.name} isOwner={isOwner} toast={onShowToast} />
         </div>
       )}
 
-      {/* Tab 2: General Workspace */}
       {activeTab === 'general' && (
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4 text-xs">
           <h3 className="text-sm font-bold text-slate-900">Thông tin Thương hiệu & Workspace</h3>
@@ -837,19 +500,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           onSaveRole={updateUserRole}
           onSavePermissions={updateUserPermissions}
           isOwnerUser={selectedMemberForEdit.isOwner === true}
-        />
-      )}
-
-      {isSimulateModalOpen && (
-        <SimulateGoogleLoginModal
-          onClose={() => setIsSimulateModalOpen(false)}
-          onSuccess={(name) => {
-            onShowToast(
-              'Yêu cầu truy cập mới đã tạo',
-              `Tài khoản ${name} vừa đăng nhập và đang chờ duyệt.`,
-              'info'
-            );
-          }}
         />
       )}
 

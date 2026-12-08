@@ -1,5 +1,6 @@
 import { ImportSession } from '../../types';
 import { db } from './db';
+import { ServerImportRepository } from './ServerRepositories';
 
 export interface IImportRepository {
   initIfEmpty(defaultSessions: ImportSession[]): Promise<void>;
@@ -42,4 +43,5 @@ export class IndexedDBImportRepository implements IImportRepository {
   }
 }
 
-export const importRepository: IImportRepository = new IndexedDBImportRepository();
+export const importRepository: IImportRepository = new ServerImportRepository();
+export const legacyImportRepository: IImportRepository = new IndexedDBImportRepository();

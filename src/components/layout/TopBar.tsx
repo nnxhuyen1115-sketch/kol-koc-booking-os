@@ -22,7 +22,6 @@ import {
 import { Company, NavigationRoute, AccessRequest, UserRole, AccountStatus, UserAccount, PermissionModule, Creator, Campaign, Product, BookingRecord } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { ApprovalModal } from '../auth/ApprovalModal';
-import { SimulateGoogleLoginModal } from '../auth/SimulateGoogleLoginModal';
 import { ProductBadge } from '../common/ProductBadge';
 
 const renderRoleBadge = (role: UserRole | null | undefined, isOwner?: boolean) => {
@@ -337,7 +336,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           {isCompanyDropdownOpen && (
             <div className="absolute left-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-rose-100/80 py-2 z-40 animate-in fade-in-50">
               <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                Thương hiệu / Workspace
+                Công ty của bạn
               </div>
               <div className="divide-y divide-slate-100">
                 {companies.map((company) => (
@@ -377,7 +376,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   className="w-full px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50/60 rounded-xl flex items-center gap-2 transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Thêm workspace thương hiệu mới</span>
+                  <span>Vào hoặc tạo công ty khác</span>
                 </button>
               </div>
             </div>
@@ -663,103 +662,6 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </div>
               </div>
 
-              {/* ZONE B: SWITCH ACCOUNT LIST */}
-              <div className="p-3 bg-slate-50/30">
-                <div className="flex items-center justify-between px-1 mb-2">
-                  <span className="text-[10px] font-bold tracking-wider uppercase text-slate-400">
-                    Chuyển tài khoản
-                  </span>
-                  <span className="text-[10px] text-slate-400 font-medium">
-                    {allUsers.length} tài khoản
-                  </span>
-                </div>
-
-                <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
-                  {allUsers.map((u) => {
-                    const isSelected = u.id === currentUser.id;
-                    return (
-                      <button
-                        key={u.id}
-                        onClick={() => {
-                          switchUser(u.id);
-                          setIsUserMenuOpen(false);
-                          if (onShowToast) {
-                            onShowToast(
-                              `Đã chuyển sang: ${u.name}`,
-                              `Vai trò: ${u.role || 'Chưa duyệt'} • Trạng thái: ${u.status}`,
-                              'info'
-                            );
-                          }
-                        }}
-                        className={`w-full p-2.5 rounded-xl text-left transition-all flex items-center justify-between gap-2.5 border ${
-                          isSelected
-                            ? 'bg-rose-50/80 border-rose-200 shadow-2xs'
-                            : 'border-transparent hover:bg-white hover:border-slate-200/70 hover:shadow-2xs text-slate-700'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <div
-                            className={`w-8 h-8 rounded-full font-bold flex items-center justify-center text-xs shrink-0 ring-1 ${
-                              u.isOwner
-                                ? 'bg-blue-700 text-white ring-blue-200'
-                                : u.role === 'ADMIN'
-                                ? 'bg-indigo-600 text-white ring-indigo-200'
-                                : u.status === 'PENDING'
-                                ? 'bg-amber-500 text-white ring-amber-200'
-                                : u.status === 'REJECTED'
-                                ? 'bg-rose-500 text-white ring-rose-200'
-                                : u.status === 'SUSPENDED'
-                                ? 'bg-stone-500 text-white ring-stone-200'
-                                : 'bg-slate-700 text-white ring-slate-200'
-                            }`}
-                          >
-                            {u.initials}
-                          </div>
-
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <span className={`text-xs truncate ${isSelected ? 'font-bold text-rose-950' : 'font-semibold text-slate-800'}`}>
-                                {u.name}
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-slate-400 truncate">
-                              {getAccountSubtext(u)}
-                            </div>
-                            <div className="flex items-center gap-1 mt-1 flex-wrap">
-                              {u.status === 'APPROVED' ? (
-                                <>
-                                  {renderRoleBadge(u.role, u.isOwner)}
-                                  {renderStatusBadge(u.status)}
-                                </>
-                              ) : (
-                                renderStatusBadge(u.status)
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        {isSelected && (
-                          <div className="w-5 h-5 rounded-full bg-rose-500 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                            <Check className="w-3 h-3 stroke-[3]" />
-                          </div>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <button
-                  onClick={() => {
-                    setIsUserMenuOpen(false);
-                    setIsSimulateOpen(true);
-                  }}
-                  className="w-full mt-2.5 py-2 px-3 bg-white hover:bg-rose-50/70 text-slate-700 hover:text-rose-700 font-semibold text-xs rounded-xl border border-dashed border-rose-200 hover:border-rose-300 transition-colors flex items-center justify-center gap-2 shadow-2xs"
-                >
-                  <UserPlus className="w-3.5 h-3.5 text-rose-500" />
-                  <span>Thử đăng nhập tài khoản mới</span>
-                </button>
-              </div>
-
               {/* ZONE C: TEAM & WORKSPACE ACTIONS */}
               <div className="py-1.5 px-2 text-xs bg-white">
                 <button
@@ -791,7 +693,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                     setIsUserMenuOpen(false);
                     logout();
                     if (onShowToast) {
-                      onShowToast('Đã đăng xuất', 'Đã trở về tài khoản mặc định.', 'info');
+                      onShowToast('Đã đăng xuất', '', 'info');
                     }
                   }}
                   className="w-full px-3 py-2 text-left flex items-center gap-2.5 text-rose-600 hover:bg-rose-50/70 rounded-lg transition-colors text-xs font-semibold"
@@ -814,17 +716,6 @@ export const TopBar: React.FC<TopBarProps> = ({
         />
       )}
 
-      {/* SIMULATE GOOGLE SIGN-IN MODAL */}
-      {isSimulateOpen && (
-        <SimulateGoogleLoginModal
-          onClose={() => setIsSimulateOpen(false)}
-          onSuccess={(name) => {
-            if (onShowToast) {
-              onShowToast('Yêu cầu truy cập đã gửi', `Tài khoản ${name} đang chờ Xuân Huyền phê duyệt.`, 'info');
-            }
-          }}
-        />
-      )}
     </header>
   );
 };
