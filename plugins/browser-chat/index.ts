@@ -31,20 +31,49 @@ interface Driver {
   detect(page: Page): Promise<SessionStatus>;
   openChat(page: Page, address: string): Promise<void>;
   type(page: Page, text: string): Promise<void>;
-  lastMessages(page: Page): Promise<string[]>;
+  /** Tin trong khung chat đang mở, theo thứ tự; mine = do tài khoản mình gửi (null = giao diện không cho biết). */
+  lastMessages(page: Page): Promise<ChatBubble[]>;
 }
+
+export interface ChatBubble {
+  text: string;
+  mine: boolean | null;
+}
+
+/**
+ * Chọn phản hồi của người kia: chỉ tin KHÔNG phải của mình, nằm SAU tin cuối mình gửi.
+ * Không xác định được ranh giới (không có cờ "mine" và không thấy tin mình gửi) → trả rỗng, không đoán:
+ * đọc nhầm lời mời của chính mình thành phản hồi sẽ phân loại sai (vd thành "đồng ý").
+ */
+export const pickReplies = (bubbles: ChatBubble[], lastOutboundText?: string | null): string[] => {
+  const items = bubbles.map((b) => ({ ...b, text: b.text.trim() })).filter((b) => b.text);
+  if (items.some((b) => b.mine !== null)) {
+    let lastMine = -1;
+    items.forEach((b, i) => { if (b.mine) lastMine = i; });
+    return items.slice(lastMine + 1).filter((b) => b.mine === false).map((b) => b.text);
+  }
+  const mine = lastOutboundText?.trim();
+  if (!mine) return [];
+  const norm = (t: string) => t.replace(/\s+/g, ' ').trim();
+  let idx = -1;
+  items.forEach((b, i) => { if (norm(b.text) === norm(mine)) idx = i; });
+  return idx < 0 ? [] : items.slice(idx + 1).map((b) => b.text);
+};
 
 const CAPTCHA_TEXT = /(captcha|kéo thanh trượt|drag the slider|xác minh bạn không phải|verify you are human|mã xác thực)/i;
 const RESTRICTED_TEXT = /(gửi quá nhiều|tạm thời bị hạn chế|bị hạn chế gửi|tạm khóa|too many messages|temporarily restricted|unable to send)/i;
 const bodyText = (page: Page) => page.locator('body').innerText({ timeout: 5000 }).catch(() => '');
 
 // Zalo Web (kiểm tra 08/12/2026, không gửi tin): ô tìm kiếm, kết quả tìm theo số điện thoại (#friend-item-*)
-// và khung soạn tin (#richInput, contenteditable) KHỚP. Bong bóng tin + Enter để gửi CHƯA kiểm chứng.
+// và khung soạn tin (#richInput) KHỚP; Enter gửi tin, bong bóng .text-message__container, tin của mình trong .me —
+// đã kiểm bằng một tin gửi vào My Documents (chat với chính mình).
 export const ZALO_SELECTORS = {
   searchInput: '#contact-search-input, [data-id="txt_Main_Search"]',
   firstResult: '[id^="friend-item"], .contact-search-result .item, [data-id="div_SearchResult_Item"]',
   composer: '#richInput, div[contenteditable="true"][id*="input"]',
-  bubbles: '[data-component="message-text-content"], .text-message__container, .card--text'
+  // Khung tin (kiểm 08/12/2026 bằng tin gửi vào My Documents): .text-message__container, tin của mình nằm trong .me.
+  bubbles: '.text-message__container, [data-component="message-text-content"], .card--text',
+  mineAncestor: '.me'
 };
 
 export const TIKTOK_SELECTORS = {
@@ -85,7 +114,18 @@ const zalo: Driver = {
     }
     await page.keyboard.press('Enter');
   },
-  lastMessages: (page) => page.locator(ZALO_SELECTORS.bubbles).allInnerTexts().catch(() => [])
+  lastMessages: (page) =>
+    page
+      .$$eval(
+        ZALO_SELECTORS.bubbles,
+        (els, mineSel) =>
+          els
+            // Bỏ phần tử lồng trong một bong bóng khác (tránh đọc một tin hai lần).
+            .filter((e) => !e.parentElement?.closest('.text-message__container, [data-component="message-text-content"], .card--text'))
+            .map((e) => ({ text: (e as HTMLElement).innerText, mine: Boolean(e.closest(mineSel)) })),
+        ZALO_SELECTORS.mineAncestor
+      )
+      .catch(() => [] as ChatBubble[])
 };
 
 /** Địa chỉ TikTok có thể là URL hồ sơ (từ Kalodata) hoặc handle. */
@@ -120,7 +160,8 @@ const tiktok: Driver = {
     await page.keyboard.type(text.replace(/\n/g, ' '), { delay: 25 });
     await page.keyboard.press('Enter');
   },
-  lastMessages: (page) => page.locator(TIKTOK_SELECTORS.bubbles).allInnerTexts().catch(() => [])
+  // TikTok: chưa kiểm chứng cách phân biệt tin của mình → mine = null, chỉ đọc tin sau đúng nội dung mình đã gửi.
+  lastMessages: async (page) => (await page.locator(TIKTOK_SELECTORS.bubbles).allInnerTexts().catch(() => [] as string[])).map((text) => ({ text, mine: null }))
 };
 
 const DRIVERS: Record<BrowserChannelId, Driver> = { zalo, tiktok };
@@ -228,12 +269,9 @@ export const createBrowserChatChannel = (channel: BrowserChannelId, opts: Browse
           if (e instanceof RecipientUnavailableError) continue;
           throw e;
         }
-        const texts = (await driver.lastMessages(p)).map((t) => t.trim()).filter(Boolean);
-        const mine = conv.lastOutboundText?.trim();
-        const last = texts.at(-1);
-        if (!last || (mine && last === mine)) continue;
-        const idx = mine ? texts.lastIndexOf(mine) : -1;
-        const text = (idx >= 0 ? texts.slice(idx + 1) : [last]).join('\n');
+        const replies = pickReplies(await driver.lastMessages(p), conv.lastOutboundText);
+        if (!replies.length) continue;
+        const text = replies.join('\n');
         out.push({
           channel,
           accountId: a.accountId,

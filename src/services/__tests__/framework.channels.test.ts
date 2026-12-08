@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
-import { createBrowserChatChannel, tiktokHandle } from '../../../plugins/browser-chat';
+import { createBrowserChatChannel, pickReplies, tiktokHandle } from '../../../plugins/browser-chat';
 import { createGmailChannel, encodeHeader, stripQuoted, type FetchLike } from '../../../plugins/gmail';
 import { mergeTenantConfig } from '../../framework/core/config/tenantConfig';
 import { RecipientUnavailableError, SessionExpiredError } from '../../framework/core/plugins/types';
@@ -135,4 +135,18 @@ test('Zalo/TikTok: mỗi (tenant, tài khoản) một trình duyệt + phiên ri
   await assert.rejects(out.send(ctx('acme', 'zalo'), acc, { idempotencyKey: 'k3', kind: 'invitation', recipient: { address: '0900000003', displayName: 'C' }, body: 'x' }), SessionExpiredError);
   await out.release!(ctx('acme', 'zalo'), acc);
   assert.deepEqual([tiktokHandle('https://www.tiktok.com/@koc.1?lang=vi'), tiktokHandle('@abc')], ['koc.1', 'abc']);
+});
+
+test('đọc phản hồi: chỉ lấy tin của người kia SAU tin cuối mình gửi; không đoán khi không xác định được', () => {
+  const me = (text: string) => ({ text, mine: true });
+  const them = (text: string) => ({ text, mine: false });
+  // Zalo có cờ "mine": tin cũ của KOC trước lời mời không bị tính; tin của mình không bao giờ là phản hồi.
+  assert.deepEqual(pickReplies([them('chào shop'), me('Mời hợp tác…'), them('Ok mình đồng ý'), them('giá 2tr nhé')]), ['Ok mình đồng ý', 'giá 2tr nhé']);
+  assert.deepEqual(pickReplies([them('cũ'), me('Mời hợp tác, đồng ý thì phản hồi nhé')]), [], 'chỉ có tin của mình → không có phản hồi');
+  assert.deepEqual(pickReplies([]), []);
+  // Không có cờ (TikTok): cần thấy đúng tin mình gửi (bỏ qua khác biệt khoảng trắng/xuống dòng).
+  const n = (text: string) => ({ text, mine: null });
+  assert.deepEqual(pickReplies([n('a'), n('Xin chào\nMời hợp tác'), n('ok')], 'Xin chào Mời hợp tác'), ['ok']);
+  assert.deepEqual(pickReplies([n('Mời hợp tác (đã sửa)'), n('ok')], 'Mời hợp tác'), [], 'không thấy tin mình gửi → không đoán');
+  assert.deepEqual(pickReplies([n('ok')]), [], 'không biết mình gửi gì → không đoán');
 });
