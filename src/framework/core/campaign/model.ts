@@ -1,3 +1,4 @@
+import type { BriefQuestionConfig } from '../config/tenantConfig';
 import type { ResearchQuery } from '../plugins/types';
 import type { ChannelId } from '../schema';
 
@@ -56,6 +57,8 @@ export interface Campaign {
   plannedContactCount: number;
   status: CampaignStatus;
   booking: BookingState | null;
+  /** Bộ câu hỏi brief đã chốt cho campaign (sinh một lần, giữ nguyên để kiểm tra câu trả lời). */
+  briefQuestions: BriefQuestionConfig[] | null;
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;

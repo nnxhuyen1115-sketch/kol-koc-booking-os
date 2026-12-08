@@ -14,12 +14,17 @@ export interface ChannelRateLimit {
 
 export type BriefQuestionKind = 'ageRange' | 'money' | 'gmv' | 'days' | 'text' | 'collaboration';
 
+/** Trường tiêu chí chuẩn mà câu trả lời được ánh xạ vào; không có = câu hỏi tự do, lưu vào criteria.extra. */
+export const BRIEF_FIELDS = ['ageRange', 'gmvMin', 'gmvWindowDays', 'category', 'budgetPerKolMax', 'collaborationTypes'] as const;
+export type BriefField = (typeof BRIEF_FIELDS)[number];
+
 export interface BriefQuestionConfig {
   id: string;
   label: string;
   kind: BriefQuestionKind;
   required: boolean;
   placeholder?: string;
+  field?: BriefField;
 }
 
 export type MessageKind = 'invitation' | 'followup';
@@ -72,12 +77,12 @@ export interface TenantConfig {
 }
 
 export const DEFAULT_BRIEF_QUESTIONS: BriefQuestionConfig[] = [
-  { id: 'ageRange', label: 'Độ tuổi KOL/KOC', kind: 'ageRange', required: true, placeholder: 'vd: 18-30' },
-  { id: 'gmvMin', label: 'GMV tối thiểu', kind: 'gmv', required: true, placeholder: 'vd: 100tr' },
-  { id: 'gmvWindowDays', label: 'GMV tính trong bao nhiêu ngày gần nhất', kind: 'days', required: true, placeholder: 'vd: 30' },
-  { id: 'category', label: 'Ngành hàng', kind: 'text', required: true, placeholder: 'vd: Balo du lịch' },
-  { id: 'budgetPerKolMax', label: 'Ngân sách tối đa mỗi người', kind: 'money', required: true, placeholder: 'vd: 3tr' },
-  { id: 'collaborationTypes', label: 'Hình thức hợp tác (có phí / hoa hồng / gửi sản phẩm)', kind: 'collaboration', required: true, placeholder: 'vd: hoa hồng, gửi sản phẩm' }
+  { id: 'ageRange', label: 'Độ tuổi KOL/KOC', kind: 'ageRange', required: true, placeholder: 'vd: 18-30', field: 'ageRange' },
+  { id: 'gmvMin', label: 'GMV tối thiểu', kind: 'gmv', required: true, placeholder: 'vd: 100tr', field: 'gmvMin' },
+  { id: 'gmvWindowDays', label: 'GMV tính trong bao nhiêu ngày gần nhất', kind: 'days', required: true, placeholder: 'vd: 30', field: 'gmvWindowDays' },
+  { id: 'category', label: 'Ngành hàng', kind: 'text', required: true, placeholder: 'vd: Balo du lịch', field: 'category' },
+  { id: 'budgetPerKolMax', label: 'Ngân sách tối đa mỗi người', kind: 'money', required: true, placeholder: 'vd: 3tr', field: 'budgetPerKolMax' },
+  { id: 'collaborationTypes', label: 'Hình thức hợp tác (có phí / hoa hồng / gửi sản phẩm)', kind: 'collaboration', required: true, placeholder: 'vd: hoa hồng, gửi sản phẩm', field: 'collaborationTypes' }
 ];
 
 export const DEFAULT_MESSAGE_TEMPLATES: MessageTemplateConfig[] = [
@@ -170,6 +175,29 @@ export const mergeTenantConfig = (override: TenantConfigOverride = {}, base: Ten
 };
 
 /** Kiểm tra một config đầy đủ; trả về danh sách lỗi tiếng Việt kèm đường dẫn trường. */
+/** Kiểm tra một danh sách câu hỏi brief (dùng cho config tenant và CampaignTemplate). */
+export const validateBriefQuestions = (list: unknown, path: string, allowEmpty = false): string[] => {
+  const errors: string[] = [];
+  if (!Array.isArray(list) || (!allowEmpty && list.length === 0)) return [`${path}: cần ${allowEmpty ? 'một mảng' : 'ít nhất 1 câu hỏi'}`];
+  const ids = new Set<string>();
+  const fields = new Set<string>();
+  (list as BriefQuestionConfig[]).forEach((q, i) => {
+    const p = `${path}[${i}]`;
+    if (!isObj(q) || !isStr(q.id) || !ID_RE.test(q.id)) return errors.push(`${p}: id không hợp lệ`);
+    if (ids.has(q.id)) errors.push(`${p}: trùng id "${q.id}"`);
+    ids.add(q.id);
+    if (!isStr(q.label)) errors.push(`${p}: thiếu label`);
+    if (!KINDS.includes(q.kind)) errors.push(`${p}: kind phải thuộc ${KINDS.join(', ')}`);
+    if (typeof q.required !== 'boolean') errors.push(`${p}: required phải là true/false`);
+    if (q.field !== undefined) {
+      if (!(BRIEF_FIELDS as readonly string[]).includes(q.field)) errors.push(`${p}: field phải thuộc ${BRIEF_FIELDS.join(', ')}`);
+      else if (fields.has(q.field)) errors.push(`${p}: field "${q.field}" đã được câu khác dùng`);
+      fields.add(q.field);
+    }
+  });
+  return errors;
+};
+
 export const validateTenantConfig = (cfg: unknown): string[] => {
   const errors: string[] = [];
   const err = (path: string, msg: string) => errors.push(`${path}: ${msg}`);
@@ -182,19 +210,7 @@ export const validateTenantConfig = (cfg: unknown): string[] => {
     err('dropRate', 'cần 0 ≤ min ≤ max < 1');
   }
 
-  if (!Array.isArray(c.briefQuestions) || c.briefQuestions.length === 0) err('briefQuestions', 'cần ít nhất 1 câu hỏi');
-  else {
-    const ids = new Set<string>();
-    c.briefQuestions.forEach((q, i) => {
-      const p = `briefQuestions[${i}]`;
-      if (!isObj(q) || !isStr(q.id) || !ID_RE.test(q.id)) return err(p, 'id không hợp lệ');
-      if (ids.has(q.id)) err(p, `trùng id "${q.id}"`);
-      ids.add(q.id);
-      if (!isStr(q.label)) err(p, 'thiếu label');
-      if (!KINDS.includes(q.kind)) err(p, `kind phải thuộc ${KINDS.join(', ')}`);
-      if (typeof q.required !== 'boolean') err(p, 'required phải là true/false');
-    });
-  }
+  errors.push(...validateBriefQuestions(c.briefQuestions, 'briefQuestions'));
 
   if (c.defaultBudgetPerKolVnd !== null && !isInt(c.defaultBudgetPerKolVnd, 0)) err('defaultBudgetPerKolVnd', 'phải là số nguyên ≥ 0 hoặc null');
 

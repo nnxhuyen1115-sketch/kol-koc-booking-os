@@ -179,3 +179,25 @@ test('HTTP: config trỏ tới plugin chưa cài bị từ chối 409; secret ch
     await s.close();
   }
 });
+
+test('HTTP: luồng campaign → duyệt (chỉ approver) → brief, lỗi brief trả theo câu hỏi', async () => {
+  const s = await start();
+  try {
+    assert.equal((await s.call('viewer', 'POST', '/api/fw/tenants/acme/campaigns', { templateId: 'double-day-sale', name: 'Sale' })).status, 403);
+    const created = await (await s.call('owner', 'POST', '/api/fw/tenants/acme/campaigns', { templateId: 'double-day-sale', name: 'Sale 12.12' })).json();
+    assert.equal(created.status, 'SUGGESTED');
+    assert.equal((await s.call('owner', 'POST', `/api/fw/tenants/acme/campaigns/${created.id}/approve`, {})).status, 403);
+    assert.equal((await s.call('other', 'POST', `/api/fw/tenants/acme/campaigns/${created.id}/approve`, {})).status, 404);
+    assert.equal((await (await s.call('approver', 'POST', `/api/fw/tenants/acme/campaigns/${created.id}/approve`, {})).json()).status, 'BRIEFING');
+    const qs = await (await s.call('viewer', 'GET', `/api/fw/tenants/acme/campaigns/${created.id}/brief-questions`)).json();
+    assert.equal(qs.generatedBy, 'rules');
+    const bad = await s.call('owner', 'PUT', `/api/fw/tenants/acme/campaigns/${created.id}/brief`, { answers: { gmvMin: 'nhiều' } });
+    assert.equal(bad.status, 400);
+    assert.ok((await bad.json()).errors.gmvMin);
+    assert.equal((await s.call('owner', 'POST', `/api/fw/tenants/acme/campaigns/${created.id}/approve`, {})).status, 403);
+    assert.equal((await s.call('approver', 'POST', `/api/fw/tenants/acme/campaigns/${created.id}/approve`, {})).status, 409);
+    assert.equal((await (await s.call('other', 'GET', '/api/fw/tenants/globex/campaigns')).json()).length, 0);
+  } finally {
+    await s.close();
+  }
+});

@@ -7,6 +7,10 @@ import { KeyringUnavailableError } from '../../src/framework/storage/tenantKeys'
 import type { Db } from '../../src/framework/storage/db';
 import { LoginError, parseCookies, SESSION_COOKIE, type FrameworkAuth } from './auth';
 import type { FrameworkRuntime } from './bootstrap';
+import { campaignService, StateError } from '../../src/framework/app/campaignService';
+import { InvalidTransitionError } from '../../src/framework/core/campaign/stateMachine';
+import { ConflictError, NotFoundError } from '../../src/framework/storage/campaignStore';
+import { TemplateValidationError } from '../../src/framework/storage/templateStore';
 
 export interface FrameworkRequest extends Request {
   fwUser?: User;
@@ -28,6 +32,9 @@ const clearSessionCookie = (res: Response) => res.setHeader('Set-Cookie', `${SES
 export const sendError = (res: Response, e: unknown) => {
   if (e instanceof ForbiddenError) return res.status(403).json({ message: e.message });
   if (e instanceof ConfigValidationError) return res.status(400).json({ message: 'Config không hợp lệ.', errors: e.errors });
+  if (e instanceof TemplateValidationError) return res.status(400).json({ message: 'Template không hợp lệ.', errors: e.errors });
+  if (e instanceof NotFoundError) return res.status(404).json({ message: e.message });
+  if (e instanceof StateError || e instanceof ConflictError || e instanceof InvalidTransitionError) return res.status(409).json({ message: e.message });
   if (e instanceof KeyringUnavailableError) return res.status(503).json({ message: e.message });
   if (e instanceof PluginNotAvailableError) return res.status(409).json({ message: e.message, missing: e.missing });
   const message = e instanceof Error ? e.message : 'Lỗi không xác định.';
@@ -189,6 +196,44 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
     req.fwScope!.audit({ actorUserId: req.fwUser!.userId, action: 'secret.remove', targetType: 'secret', targetId: name });
     res.json({ ok: true });
   });
+
+  // ---------- Campaign / template / brief ----------
+  const svc = (req: FrameworkRequest) => campaignService(runtime.app, req.fwTenant!);
+  const T = '/api/fw/tenants/:tenantId';
+  const tenantRead = [authed, requireTenant(db, 'tenant.read')];
+  const route =
+    (fn: (req: FrameworkRequest) => unknown) =>
+    async (req: FrameworkRequest, res: Response) => {
+      try {
+        res.json(await fn(req));
+      } catch (e) {
+        sendError(res, e);
+      }
+    };
+
+  app.get(`${T}/templates`, ...tenantRead, route((req) => svc(req).listTemplates()));
+  app.put(`${T}/templates/:templateId`, ...tenantRead, route((req) => svc(req).saveTemplate({ ...req.body, id: String(req.params.templateId) })));
+  app.delete(`${T}/templates/:templateId`, ...tenantRead, route((req) => (svc(req).removeTemplate(String(req.params.templateId)), { ok: true })));
+  app.get(`${T}/suggestions`, ...tenantRead, route((req) => svc(req).suggestions(Number(req.query.days) || 45)));
+  app.get(`${T}/campaigns`, ...tenantRead, route((req) => svc(req).listCampaigns()));
+  app.post(`${T}/campaigns`, ...tenantRead, route((req) => (req.body?.eventKey && !req.body?.name ? svc(req).createFromSuggestion(String(req.body.eventKey)) : svc(req).createCampaign(req.body ?? {}))));
+  app.get(`${T}/campaigns/:campaignId`, ...tenantRead, route((req) => svc(req).getCampaign(String(req.params.campaignId))));
+  app.patch(`${T}/campaigns/:campaignId`, ...tenantRead, route((req) => svc(req).editSuggestion(String(req.params.campaignId), req.body ?? {})));
+  app.post(`${T}/campaigns/:campaignId/approve`, ...tenantRead, route((req) => svc(req).approveSuggestion(String(req.params.campaignId))));
+  app.get(`${T}/campaigns/:campaignId/brief-questions`, ...tenantRead, route((req) => svc(req).briefQuestions(String(req.params.campaignId))));
+  app.put(
+    `${T}/campaigns/:campaignId/brief`,
+    ...tenantRead,
+    async (req: FrameworkRequest, res: Response) => {
+      try {
+        const r = await svc(req).submitBrief(String(req.params.campaignId), req.body?.answers ?? {});
+        if (!r.ok) return res.status(400).json({ message: 'Brief chưa hợp lệ.', errors: r.errors });
+        res.json(r.brief);
+      } catch (e) {
+        sendError(res, e);
+      }
+    }
+  );
 
   return { handleLoginCallback };
 };

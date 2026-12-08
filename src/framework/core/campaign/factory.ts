@@ -44,6 +44,7 @@ export const newCampaign = (tenantId: string, input: NewCampaignInput, cfg: Tena
     plannedContactCount: plan.plannedContactCount,
     status: 'SUGGESTED',
     booking: null,
+    briefQuestions: null,
     createdBy: input.createdBy,
     createdAt: at,
     updatedAt: at,

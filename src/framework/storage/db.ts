@@ -164,6 +164,16 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX attempts_rate ON booking_attempts(tenant_id, channel, sent_at);
   CREATE INDEX attempts_campaign ON booking_attempts(tenant_id, campaign_id);
+  `,
+  `
+  CREATE TABLE campaign_templates (
+    tenant_id   TEXT NOT NULL REFERENCES tenants(tenant_id),
+    template_id TEXT NOT NULL,
+    data        TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    updated_by  TEXT,
+    PRIMARY KEY (tenant_id, template_id)
+  );
   `
 ];
 
