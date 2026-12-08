@@ -13,7 +13,6 @@ interface ImportState {
 export interface DataControlInput {
   creators: CreatorState[];
   imports: ImportState[];
-  sheetConnected: boolean;
   gmailConnected: boolean;
 }
 
@@ -30,15 +29,15 @@ export interface DataControlSummary {
 
 const KALODATA_REVIEW_STATES = new Set(['error', 'not_found', 'ambiguous', 'pending', 'unresolved', 'resolving', 'syncing']);
 
-export const buildDataControlSummary = ({ creators, imports, sheetConnected, gmailConnected }: DataControlInput): DataControlSummary => {
+export const buildDataControlSummary = ({ creators, imports, gmailConnected }: DataControlInput): DataControlSummary => {
   const syncedCreators = creators.filter((creator) => creator.kalodataSyncStatus === 'synced').length;
   const needsReview = creators.filter((creator) => !creator.kalodataSyncStatus || KALODATA_REVIEW_STATES.has(creator.kalodataSyncStatus)).length;
   const importedRows = imports.reduce((total, item) => total + Math.max(0, Number(item.totalRows) || 0), 0);
   const importErrors = imports.reduce((total, item) => total + Math.max(0, Number(item.errorRows) || 0), 0);
   const excelReady = imports.length > 0;
   const kalodataReady = creators.length > 0 && syncedCreators === creators.length;
-  const healthySources = [sheetConnected, excelReady, kalodataReady, gmailConnected].filter(Boolean).length;
-  const totalSources = 4;
+  const healthySources = [excelReady, kalodataReady, gmailConnected].filter(Boolean).length;
+  const totalSources = 3;
 
   return {
     totalCreators: creators.length,

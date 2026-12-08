@@ -2,17 +2,10 @@ import React, { useState, useMemo, useEffect } from 'react';
 import {
   FileSpreadsheet,
   Search,
-  RefreshCw,
   Plus,
-  ArrowRightLeft,
-  UploadCloud,
+  Download,
   X,
   Trash2,
-  CheckCircle2,
-  Clock,
-  AlertTriangle,
-  Send,
-  Eye,
   Check,
   ChevronDown
 } from 'lucide-react';
@@ -24,16 +17,8 @@ import {
 } from '../types';
 import { BookingOperationsTable } from '../components/bookingOperations/BookingOperationsTable';
 import { BookingDetailDrawer } from '../components/bookingOperations/BookingDetailDrawer';
-import { GoogleSheetSyncModal } from '../components/bookingOperations/GoogleSheetSyncModal';
-import { GoogleSheetImportWizardModal } from '../components/bookingOperations/GoogleSheetImportWizardModal';
-import { ExcelImportWizardModal } from '../components/bookingOperations/ExcelImportWizardModal';
 import { CreateBookingModal } from '../components/bookingOperations/CreateBookingModal';
-import { ConflictResolutionModal } from '../components/bookingOperations/ConflictResolutionModal';
-import {
-  googleSheetSyncService,
-  GoogleSheetConnectionState
-} from '../services/googleSheetSyncService';
-import { importRepository } from '../services/storage';
+import { exportBookingsToExcel } from '../utils/bookingExport';
 import {
   getProductColor,
   normalizeProductName,
@@ -138,24 +123,7 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
   // State for Drawer & Modals
   const [selectedBooking, setSelectedBooking] = useState<BookingRecord | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
-  const [isGoogleSheetImportOpen, setIsGoogleSheetImportOpen] = useState(false);
-  const [isExcelImportOpen, setIsExcelImportOpen] = useState(false);
   const [isCreateBookingOpen, setIsCreateBookingOpen] = useState(false);
-  const [conflictBooking, setConflictBooking] = useState<BookingRecord | null>(null);
-  const [isConflictModalOpen, setIsConflictModalOpen] = useState(false);
-
-  useEffect(() => {
-    if (sessionStorage.getItem('kol_open_google_sheet_booking_import') !== '1') return;
-    sessionStorage.removeItem('kol_open_google_sheet_booking_import');
-    setIsGoogleSheetImportOpen(true);
-  }, []);
-
-  // Sync state
-  const [connState, setConnState] = useState<GoogleSheetConnectionState>(() =>
-    googleSheetSyncService.getConnectionConfig()
-  );
-  const [isSyncingLive, setIsSyncingLive] = useState(false);
 
   // Search & Filter States
   const [searchTerm, setSearchTerm] = useState('');
@@ -169,7 +137,6 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
   const [selectedShippingStatus, setSelectedShippingStatus] = useState('all');
   const [selectedContentStatus, setSelectedContentStatus] = useState('all');
   const [selectedLeaderStatus, setSelectedLeaderStatus] = useState('all');
-  const [selectedSyncStatus, setSelectedSyncStatus] = useState('all');
 
   useEffect(() => {
     if (!initialBookingId) return;
@@ -192,28 +159,6 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
     const today = new Date(2026, 8, 28);
     return postDate < today;
   };
-
-  // Requirement 6 & 7: Auto-sync polling every 45 seconds (30-60s)
-  useEffect(() => {
-    const conn = googleSheetSyncService.getConnectionConfig();
-    setConnState(conn);
-
-    if (!conn.isConnected || bookings.length === 0) return;
-
-    const interval = setInterval(async () => {
-      try {
-        const result = await googleSheetSyncService.pullBookings(bookings);
-        if (result.pulledCount > 0) {
-          onUpdateBookings(result.updatedBookings);
-          setConnState(googleSheetSyncService.getConnectionConfig());
-        }
-      } catch (err) {
-        console.warn('Auto-sync interval warning:', err);
-      }
-    }, 45000);
-
-    return () => clearInterval(interval);
-  }, [bookings.length]);
 
   // Migrate legacy rows that share a fallback product ID or color. Each distinct
   // normalized product name is reassigned one stable ID and registry color.
@@ -253,15 +198,13 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
     const postedCount = scopeBookings.filter(
       b => ['Posted', 'Completed'].includes(b.bookingStatus)
     ).length;
-    const needsSyncCount = bookings.filter(b => b.syncStatus === 'needs_sync').length;
 
     return {
       activeCount,
       missingTrackingCount,
       waitingAirCount,
       overdueCount,
-      postedCount,
-      needsSyncCount
+      postedCount
     };
   }, [bookings, selectedWorkspace]);
 
@@ -336,10 +279,6 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
       if (selectedLeaderStatus !== 'all' && b.leaderStatus !== selectedLeaderStatus) {
         return false;
       }
-      // 9. Sync Status
-      if (selectedSyncStatus !== 'all' && b.syncStatus !== selectedSyncStatus) {
-        return false;
-      }
       // Search: Creator ID / Creator name / Tracking code / Product / Booking ID
       if (searchTerm.trim() !== '') {
         const query = searchTerm.toLowerCase();
@@ -364,7 +303,6 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
     selectedShippingStatus,
     selectedContentStatus,
     selectedLeaderStatus,
-    selectedSyncStatus,
     searchTerm
   ]);
 
@@ -374,12 +312,10 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
     setIsDrawerOpen(true);
   };
 
-  // Requirement 5: App -> Google Sheet Live Save
-  const handleSaveBooking = async (updatedBooking: BookingRecord) => {
-    // 1. Update database & mark syncing
-    const savingRecord: BookingRecord = {
+  // Lưu thẳng vào hệ thống (server của công ty đang chọn); không còn đồng bộ Google Sheet.
+  const handleSaveBooking = (updatedBooking: BookingRecord) => {
+    const saved: BookingRecord = {
       ...updatedBooking,
-      syncStatus: 'syncing',
       updatedAt: new Date().toLocaleString('vi-VN', {
         day: '2-digit',
         month: '2-digit',
@@ -389,37 +325,8 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
       }),
       lastUpdatedBy: currentUser.name
     };
-
-    const intermediateList = bookings.map(b =>
-      b.bookingRecordId === savingRecord.bookingRecordId ? savingRecord : b
-    );
-    onUpdateBookings(intermediateList);
-    setSelectedBooking(savingRecord);
-
-    // 2. Update to Google Sheet row
-    try {
-      const pushRes = await googleSheetSyncService.pushBooking(savingRecord, currentUser.name);
-      if (pushRes.success) {
-        const finalList = intermediateList.map(b =>
-          b.bookingRecordId === pushRes.record.bookingRecordId ? pushRes.record : b
-        );
-        onUpdateBookings(finalList);
-        setSelectedBooking(pushRes.record);
-        setConnState(googleSheetSyncService.getConnectionConfig());
-        onShowToast('Đã lưu & đồng bộ Google Sheet', `Bản ghi ${savingRecord.bookingRecordId} đã đồng bộ thành công.`, 'success');
-      }
-    } catch {
-      const fallbackRecord: BookingRecord = {
-        ...savingRecord,
-        syncStatus: 'needs_sync'
-      };
-      const fallbackList = intermediateList.map(b =>
-        b.bookingRecordId === fallbackRecord.bookingRecordId ? fallbackRecord : b
-      );
-      onUpdateBookings(fallbackList);
-      setSelectedBooking(fallbackRecord);
-      onShowToast('Đã lưu nội bộ', 'Chưa thể kết nối Google Sheet ngay, bản ghi đánh dấu Chờ đồng bộ.', 'info');
-    }
+    onUpdateBookings(bookings.map(b => (b.bookingRecordId === saved.bookingRecordId ? saved : b)));
+    setSelectedBooking(saved);
   };
 
   const handleCreateBooking = (newRecord: BookingRecord) => {
@@ -427,127 +334,20 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
     onUpdateBookings(updated);
   };
 
-  const handleConfirmImport = async (importedRecords: BookingRecord[]) => {
-    const existingIds = new Set(bookings.map(b => b.bookingRecordId));
-    const newItems = importedRecords.filter(r => !existingIds.has(r.bookingRecordId));
-    const updatedRows = importedRecords.length - newItems.length;
-    const importedById = new Map(importedRecords.map((record) => [record.bookingRecordId, record]));
-    const merged = [
-      ...bookings.map((record) => importedById.get(record.bookingRecordId) || record),
-      ...newItems
-    ];
-    onUpdateBookings(merged);
-    const connection = googleSheetSyncService.getConnectionConfig();
-    setConnState(connection);
-    const isSheetImport = importedRecords.some((record) => record.lastUpdatedBy === 'Google Sheet Import' || record.lastUpdatedBy === 'Google Sheet');
-    await importRepository.save({
-      id: `booking-import-${Date.now()}`,
-      sourceType: isSheetImport ? 'sheets' : 'excel',
-      fileName: isSheetImport ? (connection.sheetTitle || 'Google Sheet') : 'Excel Booking',
-      sheetName: isSheetImport ? (connection.tabName || connection.sheetId || '') : 'Booking',
-      importedAt: new Date().toISOString(),
-      importedBy: currentUser.name,
-      totalRows: importedRecords.length,
-      createdRows: newItems.length,
-      updatedRows,
-      skippedRows: 0,
-      errorRows: 0,
-      status: 'Completed'
-    });
+  const handleExportExcel = () => {
+    if (!filteredBookings.length) {
+      onShowToast('Không có booking để xuất', 'Bộ lọc hiện tại không có dòng nào.', 'info');
+      return;
+    }
+    exportBookingsToExcel(filteredBookings, activeCompany.name);
+    onShowToast('Đã xuất Excel', `${filteredBookings.length} booking${filteredBookings.length < bookings.length ? ' (theo bộ lọc đang chọn)' : ''}.`, 'success');
   };
 
   const handleClearBookings = () => {
     if (window.confirm('Bạn có chắc chắn muốn xóa toàn bộ dữ liệu Booking để quay về trạng thái ban đầu (Empty State)?')) {
       onUpdateBookings([]);
-      googleSheetSyncService.saveConnectionConfig({ isConnected: false, lastSyncedAt: '' });
-      setConnState(googleSheetSyncService.getConnectionConfig());
       onShowToast('Đã xóa dữ liệu Booking', 'Trang đã trở về trạng thái trống (Empty State)', 'info');
     }
-  };
-
-  const handleSyncSingleBooking = async (record: BookingRecord) => {
-    const result = await googleSheetSyncService.pushBooking(record, currentUser.name);
-    if (result.success) {
-      const updated = bookings.map(b =>
-        b.bookingRecordId === result.record.bookingRecordId ? result.record : b
-      );
-      onUpdateBookings(updated);
-      if (selectedBooking?.bookingRecordId === result.record.bookingRecordId) {
-        setSelectedBooking(result.record);
-      }
-      setConnState(googleSheetSyncService.getConnectionConfig());
-      onShowToast('Đã đồng bộ Google Sheet', result.message, 'success');
-    }
-  };
-
-  // Requirement 6: Live Pull from Google Sheet
-  const handlePullFromSheet = async () => {
-    setIsSyncingLive(true);
-    try {
-      const result = await googleSheetSyncService.pullBookings(bookings);
-      onUpdateBookings(result.updatedBookings);
-      setConnState(googleSheetSyncService.getConnectionConfig());
-
-      if (result.conflictCount > 0) {
-        onShowToast(
-          'Đồng bộ hoàn tất',
-          `Phát hiện ${result.conflictCount} bản ghi có xung đột dữ liệu cần giải quyết!`,
-          'warning'
-        );
-        const firstConflict = result.updatedBookings.find(b => b.conflictData);
-        if (firstConflict) {
-          setConflictBooking(firstConflict);
-          setIsConflictModalOpen(true);
-        }
-      } else {
-        onShowToast(
-          'Đồng bộ thành công',
-          `Đã đồng bộ dữ liệu mới nhất từ Google Sheet. (${result.pulledCount} bản ghi)`,
-          'success'
-        );
-      }
-    } finally {
-      setIsSyncingLive(false);
-    }
-  };
-
-  const handleOpenConflictModal = (record: BookingRecord) => {
-    setConflictBooking(record);
-    setIsConflictModalOpen(true);
-  };
-
-  // Requirement 9: Resolve Conflict
-  const handleResolveConflict = (resolution: 'keep_app' | 'use_sheet') => {
-    if (!conflictBooking || !conflictBooking.conflictData) return;
-
-    const conflict = conflictBooking.conflictData;
-    const nowFormatted = new Date().toLocaleString('vi-VN');
-
-    let updatedRecord: BookingRecord;
-    if (resolution === 'keep_app') {
-      updatedRecord = {
-        ...conflictBooking,
-        syncStatus: 'synced',
-        lastSyncedAt: nowFormatted,
-        lastUpdatedBy: currentUser.name,
-        conflictData: undefined
-      };
-      onShowToast('Đã giữ dữ liệu Web', `Trường ${conflict.label} giữ nguyên giá trị: ${conflict.appValue}`, 'success');
-    } else {
-      updatedRecord = {
-        ...conflictBooking,
-        [conflict.field]: conflict.sheetValue,
-        syncStatus: 'synced',
-        lastSyncedAt: nowFormatted,
-        lastUpdatedBy: 'Google Sheet Sync',
-        conflictData: undefined
-      };
-      onShowToast('Đã nhận dữ liệu Sheet', `Trường ${conflict.label} cập nhật thành: ${conflict.sheetValue}`, 'success');
-    }
-
-    handleSaveBooking(updatedRecord);
-    setIsConflictModalOpen(false);
-    setConflictBooking(null);
   };
 
   const resetAllFilters = () => {
@@ -560,14 +360,13 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
     setSelectedShippingStatus('all');
     setSelectedContentStatus('all');
     setSelectedLeaderStatus('all');
-    setSelectedSyncStatus('all');
   };
 
   const hasData = bookings.length > 0;
 
   return (
     <div className="space-y-6">
-      {/* 1. Page Header with Live Sync Indicator (Requirement 8) */}
+      {/* 1. Page Header */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-3">
@@ -586,84 +385,20 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
             </div>
           </div>
 
-          {/* Sync Indicator (Requirement 8) */}
-          <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-white border border-slate-200 shadow-2xs">
-              <div className="flex items-center gap-1.5">
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                <span className="font-semibold text-slate-800">Google Sheet</span>
-              </div>
-              <span className="text-slate-300">•</span>
-              {connState.isConnected ? (
-                <span className="flex items-center gap-1 text-emerald-700 font-semibold text-[11px]">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  Đã kết nối
-                </span>
-              ) : (
-                <span className="flex items-center gap-1 text-slate-400 font-medium text-[11px]">
-                  <span className="w-2 h-2 rounded-full bg-slate-300" />
-                  Chưa kết nối
-                </span>
-              )}
-              {connState.lastSyncedAt && (
-                <>
-                  <span className="text-slate-300">•</span>
-                  <span className="text-slate-500 font-mono text-[11px]">
-                    Đồng bộ lần cuối: <strong className="text-slate-700">{connState.lastSyncedAt}</strong>
-                  </span>
-                </>
-              )}
-              {(isSyncingLive || connState.syncStatus !== 'synced') && <span className="text-slate-300">•</span>}
-              {(isSyncingLive || connState.syncStatus !== 'synced') && <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                isSyncingLive
-                  ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                  : connState.syncStatus === 'synced'
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                  : connState.syncStatus === 'has_changes'
-                  ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                  : 'bg-slate-100 text-slate-600'
-              }`}>
-                {isSyncingLive
-                  ? 'Đang đồng bộ...'
-                  : connState.syncStatus === 'synced'
-                  ? 'Đã đồng bộ'
-                  : connState.syncStatus === 'has_changes'
-                  ? 'Có thay đổi'
-                  : 'Lỗi đồng bộ'}
-              </span>}
-            </div>
-          </div>
         </div>
 
         {/* Action Buttons in Header */}
         <div className="flex flex-wrap items-center gap-2">
           {hasData && (
             <button
-              onClick={handlePullFromSheet}
-              disabled={isSyncingLive}
-              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              title="Đọc dữ liệu mới nhất từ Google Sheet"
+              onClick={handleExportExcel}
+              className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
+              title="Tải các booking đang hiển thị (theo bộ lọc) về file Excel"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-emerald-600 ${isSyncingLive ? 'animate-spin' : ''}`} />
-              <span>{isSyncingLive ? 'Đang đồng bộ...' : 'Đồng bộ ngay'}</span>
+              <Download className="w-4 h-4 text-slate-500" />
+              <span>Xuất Excel</span>
             </button>
           )}
-
-          <button
-            onClick={() => setIsGoogleSheetImportOpen(true)}
-            className="px-3.5 py-2 text-xs font-semibold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl transition-all shadow-xs shadow-emerald-200 flex items-center gap-1.5 cursor-pointer"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>Kết nối Google Sheet</span>
-          </button>
-
-          <button
-            onClick={() => setIsExcelImportOpen(true)}
-            className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
-          >
-            <UploadCloud className="w-4 h-4 text-slate-500" />
-            <span>Upload Excel</span>
-          </button>
 
           <button
             onClick={() => setIsCreateBookingOpen(true)}
@@ -675,15 +410,6 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
 
           {hasData && (
             <>
-              <button
-                onClick={() => setIsSyncModalOpen(true)}
-                className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
-                title="Cấu hình Google Sheet & Ánh xạ cột"
-              >
-                <ArrowRightLeft className="w-3.5 h-3.5 text-slate-500" />
-                <span>Cấu hình Sheet</span>
-              </button>
-
               <button
                 onClick={handleClearBookings}
                 className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
@@ -698,16 +424,7 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
 
       {/* 2. CONDITIONAL RENDERING: Empty State vs Real Data Table */}
       {!hasData ? (
-        /* ==================================================
-           EMPTY STATE (Requirement 1 & Requirement 2)
-           Hiển thị:
-           "Chưa có dữ liệu Booking"
-           "Nhập Google Sheet hoặc Excel để bắt đầu theo dõi."
-           Buttons:
-           Kết nối Google Sheet
-           Upload Excel
-           Không hiển thị table giả.
-        ================================================== */
+        /* EMPTY STATE: chưa có booking, không hiện bảng giả. */
         <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-10 md:p-16 flex flex-col items-center justify-center text-center space-y-6 max-w-2xl mx-auto my-12 animate-in fade-in zoom-in-95 duration-200">
           {/* Decorative Icon */}
           <div className="w-20 h-20 rounded-3xl bg-slate-50 flex items-center justify-center border border-slate-200 shadow-inner">
@@ -720,28 +437,17 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
               Chưa có dữ liệu Booking
             </h2>
             <p className="text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
-              Nhập Google Sheet hoặc Excel để bắt đầu theo dõi.
+              Bấm "Tạo Booking" để thêm booking. Dữ liệu lưu thẳng trong hệ thống; cần file thì bấm "Xuất Excel".
             </p>
           </div>
 
-          {/* Two Buttons (Requirement 2) */}
-          <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
-            <button
-              onClick={() => setIsGoogleSheetImportOpen(true)}
-              className="w-full sm:w-auto px-6 py-3 text-xs md:text-sm font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl transition-all shadow-md shadow-emerald-200 flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>Kết nối Google Sheet</span>
-            </button>
-
-            <button
-              onClick={() => setIsExcelImportOpen(true)}
-              className="w-full sm:w-auto px-6 py-3 text-xs md:text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl transition-all shadow-2xs flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <UploadCloud className="w-4 h-4 text-slate-500" />
-              <span>Upload Excel</span>
-            </button>
-          </div>
+          <button
+            onClick={() => setIsCreateBookingOpen(true)}
+            className="px-6 py-3 text-xs md:text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition-all shadow-2xs flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tạo Booking</span>
+          </button>
 
         </div>
       ) : (
@@ -750,7 +456,7 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
         ================================================== */
         <>
           {/* KPI Summary Bar (Strictly computed from real bookings) */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <button
               onClick={() => setSelectedBookingStatus('all')}
               className={`p-3.5 rounded-2xl border text-left transition-all shadow-2xs cursor-pointer ${
@@ -819,23 +525,6 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
               <div className="text-2xl font-extrabold text-emerald-600">{kpis.postedCount}</div>
               <div className="text-xs font-semibold text-slate-600 mt-0.5">Đã đăng bài</div>
               <span className="text-[10px] text-emerald-600 block mt-1">Đã Air & Nghiệm thu</span>
-            </button>
-
-            <button
-              onClick={handlePullFromSheet}
-              className="p-3.5 rounded-2xl border border-slate-200 bg-white hover:border-slate-300 text-left transition-all shadow-2xs cursor-pointer"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800">Google Sheet</span>
-                <RefreshCw className={`w-3.5 h-3.5 text-emerald-600 ${isSyncingLive ? 'animate-spin' : ''}`} />
-              </div>
-              <div className="flex items-center gap-1.5 mt-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span className="text-[11px] font-semibold text-emerald-700">Đã đồng bộ</span>
-              </div>
-              <span className="text-[10px] text-slate-400 block mt-1 truncate">
-                {connState.lastSyncedAt ? `Lúc ${connState.lastSyncedAt}` : 'Live auto-sync 45s'}
-              </span>
             </button>
           </div>
 
@@ -954,24 +643,6 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
         onSaveBooking={handleSaveBooking}
-        onSyncSingleBooking={handleSyncSingleBooking}
-        onOpenConflictModal={handleOpenConflictModal}
-        onShowToast={onShowToast}
-      />
-
-      {/* Google Sheet Import Wizard Modal */}
-      <GoogleSheetImportWizardModal
-        isOpen={isGoogleSheetImportOpen}
-        onClose={() => setIsGoogleSheetImportOpen(false)}
-        onConfirmImport={handleConfirmImport}
-        onShowToast={onShowToast}
-      />
-
-      {/* Excel Import Modal */}
-      <ExcelImportWizardModal
-        isOpen={isExcelImportOpen}
-        onClose={() => setIsExcelImportOpen(false)}
-        onConfirmImport={handleConfirmImport}
         onShowToast={onShowToast}
       />
 
@@ -986,31 +657,6 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
         onShowToast={onShowToast}
       />
 
-      {/* Conflict Resolution Modal (Requirement 9) */}
-      <ConflictResolutionModal
-        isOpen={isConflictModalOpen}
-        booking={conflictBooking}
-        conflict={conflictBooking?.conflictData || null}
-        onClose={() => setIsConflictModalOpen(false)}
-        onResolve={handleResolveConflict}
-      />
-
-      {/* Google Sheet Sync Settings Modal */}
-      <GoogleSheetSyncModal
-        isOpen={isSyncModalOpen}
-        onClose={() => setIsSyncModalOpen(false)}
-        onPullFromSheet={handlePullFromSheet}
-        onPushToSheet={async () => {
-          const res = await googleSheetSyncService.pushAllNeedsSync(bookings, currentUser.name);
-          onUpdateBookings(res.updatedBookings);
-          setConnState(googleSheetSyncService.getConnectionConfig());
-          onShowToast('Đã đẩy dữ liệu', `Đã cập nhật ${res.updatedCount} bản ghi lên Google Sheet.`, 'success');
-        }}
-        needsSyncCount={kpis.needsSyncCount}
-        totalCount={bookings.length}
-        lastSyncTime={connState.lastSyncedAt || undefined}
-        onShowToast={onShowToast}
-      />
     </div>
   );
 };

@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Bot, CheckCircle2, Database, FileSpreadsheet, LockKeyhole, Mail, MessageCircle, RefreshCw, ShieldCheck, Sparkles, Upload, Users } from 'lucide-react';
 import { BookingRecord, Company, Creator, ImportSession, OutreachQueueItem } from '../types';
 import { importRepository } from '../services/storage';
-import { googleSheetSyncService } from '../services/googleSheetSyncService';
 
 interface Props {
   activeCompany: Company;
@@ -22,7 +21,6 @@ export const OwnerControlCenterPage: React.FC<Props> = ({ activeCompany, creator
   const [loading, setLoading] = useState(true);
   const [checkedAt, setCheckedAt] = useState<Date | null>(null);
   const [commTab, setCommTab] = useState<'team' | 'ai'>('team');
-  const sheet = googleSheetSyncService.getConnectionConfig();
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -50,7 +48,7 @@ export const OwnerControlCenterPage: React.FC<Props> = ({ activeCompany, creator
     return { importedRows, errorRows, syncedCreators, pendingKalodata, bookingNeedsUpdate, successRate };
   }, [bookings, creators, imports]);
 
-  const sourceReady = [sheet.isConnected, imports.length > 0, gmailConnected];
+  const sourceReady = [bookings.length > 0, imports.length > 0, gmailConnected];
   const systemHealthy = sourceReady.every(Boolean) && metrics.errorRows === 0 && metrics.pendingKalodata === 0;
   const recentMessages = teamMessages.slice(-4);
 
@@ -66,7 +64,7 @@ export const OwnerControlCenterPage: React.FC<Props> = ({ activeCompany, creator
           <div className="mb-3 text-[11px] font-black uppercase tracking-widest text-slate-500">Luồng dữ liệu thật</div>
           <div className="grid gap-3 lg:grid-cols-3">
             <div className="rounded-2xl border border-slate-200 bg-white p-4"><h2 className="text-sm font-black text-slate-900">Nguồn dữ liệu</h2><div className="mt-3 divide-y divide-slate-100 text-xs">{[
-              ['Google Sheet Booking', sheet.isConnected, sheet.isConnected ? 'Đã kết nối' : 'Chưa kết nối'],
+              ['Booking trong hệ thống', bookings.length > 0, bookings.length ? `${bookings.length} booking` : 'Chưa có'],
               ['Excel Creator Pool', imports.length > 0, imports.length ? `${imports.length} phiên` : 'Chưa tải'],
               ['Gmail', gmailConnected, gmailConnected ? 'Đã kết nối' : 'Chưa kết nối']
             ].map(([label, ready, text]) => <div key={String(label)} className="flex items-center justify-between py-2"><span>{label}</span><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${ready ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{text}</span></div>)}</div></div>

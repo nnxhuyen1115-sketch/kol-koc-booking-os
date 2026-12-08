@@ -1,13 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Bot, CheckCircle2, Database, FileSpreadsheet, Mail, MessageCircle, RefreshCw, Sparkles, Upload, Workflow } from 'lucide-react';
+import { AlertTriangle, Bot, CheckCircle2, Database, Mail, MessageCircle, RefreshCw, Sparkles, Upload, Workflow } from 'lucide-react';
 import { Creator, ImportSession } from '../../types';
-import { googleSheetSyncService } from '../../services/googleSheetSyncService';
 import { buildDataControlSummary } from '../../services/dataControlCenter';
 
 interface Props {
   creators: Creator[];
   imports: ImportSession[];
-  onOpenSheet: () => void;
   onOpenFile: () => void;
   onOpenCopilot?: () => void;
 }
@@ -18,8 +16,7 @@ const sourceTone = (ready: boolean) => ready
   ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
   : 'border-amber-200 bg-amber-50 text-amber-700';
 
-export const DataConnectionControlCenter: React.FC<Props> = ({ creators, imports, onOpenSheet, onOpenFile, onOpenCopilot }) => {
-  const sheet = googleSheetSyncService.getConnectionConfig();
+export const DataConnectionControlCenter: React.FC<Props> = ({ creators, imports, onOpenFile, onOpenCopilot }) => {
   const [remote, setRemote] = useState<RemoteState>({ gmailConnected: false, teamMessages: 0, checking: true, checkedAt: null });
 
   const refresh = useCallback(async () => {
@@ -41,12 +38,10 @@ export const DataConnectionControlCenter: React.FC<Props> = ({ creators, imports
   const summary = useMemo(() => buildDataControlSummary({
     creators,
     imports,
-    sheetConnected: sheet.isConnected,
     gmailConnected: remote.gmailConnected
-  }), [creators, imports, remote.gmailConnected, sheet.isConnected]);
+  }), [creators, imports, remote.gmailConnected]);
 
   const sources = [
-    { label: 'Google Sheet', detail: sheet.isConnected ? (sheet.sheetTitle || 'Đã kết nối bảng theo dõi') : 'Chưa gắn link theo dõi', ready: sheet.isConnected, icon: FileSpreadsheet, action: onOpenSheet },
     { label: 'Excel / CSV', detail: imports.length ? `${summary.importedRows} dòng qua ${imports.length} phiên` : 'Chưa có file creator', ready: imports.length > 0, icon: Upload, action: onOpenFile },
     { label: 'Kalodata', detail: `${summary.syncedCreators}/${summary.totalCreators} creator đã enrich`, ready: summary.totalCreators > 0 && summary.needsReview === 0, icon: Sparkles },
     { label: 'Gmail', detail: remote.gmailConnected ? 'Sẵn sàng gửi outreach' : 'Chưa kết nối tài khoản', ready: remote.gmailConnected, icon: Mail }

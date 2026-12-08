@@ -38,7 +38,6 @@ import { ImportDataWizardModal } from '../components/datahub/ImportDataWizardMod
 import { ImportHistoryDetailModal } from '../components/datahub/ImportHistoryDetailModal';
 import { ClearTestDataModal } from '../components/datahub/ClearTestDataModal';
 import { KalodataEnrichmentTab } from '../components/datahub/KalodataEnrichmentTab';
-import { TwoWaySyncCard } from '../components/datahub/TwoWaySyncCard';
 import { DataConnectionControlCenter } from '../components/datahub/DataConnectionControlCenter';
 import { generateSampleExcelBuffer } from '../utils/dataImportUtils';
 import { kalodataAvatarService, normalizeKalodataCreatorDetail } from '../services/kalodataAvatarService';
@@ -63,7 +62,7 @@ export const DataHubPage: React.FC<DataHubPageProps> = ({
   onOpenCopilot
   , creators = []
 }) => {
-  const [activeTab, setActiveTab] = useState<'sources' | 'history' | 'kalodata' | 'twoway'>('sources');
+  const [activeTab, setActiveTab] = useState<'sources' | 'history' | 'kalodata'>('sources');
   const [sources, setSources] = useState<DataSource[]>([]);
   const [importHistory, setImportHistory] = useState<ImportSession[]>([]);
   const [totalDbCreators, setTotalDbCreators] = useState<number>(0);
@@ -110,15 +109,6 @@ export const DataHubPage: React.FC<DataHubPageProps> = ({
   const handleOpenFileImport = () => {
     setWizardSourceType('file');
     setIsWizardOpen(true);
-  };
-
-  // Quick action: Open Wizard in Sheets mode
-  const handleOpenSheetImport = () => {
-    // Google Sheet is the operational booking tracker. Hand off to the
-    // dedicated Booking Operations importer so rows become BookingRecords
-    // (instead of being flattened into Creator candidates).
-    sessionStorage.setItem('kol_open_google_sheet_booking_import', '1');
-    onNavigate('booking-operations');
   };
 
   // Quick action: Download sample excel
@@ -220,7 +210,7 @@ export const DataHubPage: React.FC<DataHubPageProps> = ({
               Đưa dữ liệu vào hệ thống
             </h1>
             <p className="text-slate-300 text-xs sm:text-sm leading-relaxed">
-              Chọn Google Sheet để đồng bộ nhanh bằng đường link, hoặc tải Excel/CSV từ máy. Hệ thống sẽ cho xem trước, ghép cột và kiểm tra lỗi trước khi lưu.
+              Tải Excel/CSV từ máy. Hệ thống sẽ cho xem trước, ghép cột và kiểm tra lỗi trước khi lưu.
             </p>
           </div>
 
@@ -231,13 +221,6 @@ export const DataHubPage: React.FC<DataHubPageProps> = ({
             >
               <Upload className="w-4 h-4" />
               Import Excel / CSV
-            </button>
-            <button
-              onClick={handleOpenSheetImport}
-              className="px-4 py-2.5 rounded-2xl bg-white hover:bg-emerald-50 text-slate-900 font-bold text-xs border border-white transition-all flex items-center gap-2"
-            >
-              <Link className="w-4 h-4" />
-              Import từ Google Sheet
             </button>
           </div>
         </div>
@@ -282,17 +265,6 @@ export const DataHubPage: React.FC<DataHubPageProps> = ({
             Kalodata Enrichment
           </button>
 
-          <button
-            onClick={() => setActiveTab('twoway')}
-            className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 ${
-              activeTab === 'twoway'
-                ? 'bg-rose-500 text-white shadow-sm shadow-rose-200'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-          >
-            <ArrowRightLeft className="w-4 h-4" />
-            Two-Way Sync Schema
-          </button>
         </div>
 
         {/* Discreet Reset Button */}
@@ -313,7 +285,6 @@ export const DataHubPage: React.FC<DataHubPageProps> = ({
           <DataConnectionControlCenter
             creators={creators}
             imports={importHistory}
-            onOpenSheet={handleOpenSheetImport}
             onOpenFile={handleOpenFileImport}
             onOpenCopilot={() => onOpenCopilot?.('Kiểm tra sức khỏe dữ liệu và các mục cần xử lý.', { type: 'datahub' })}
           />
@@ -345,48 +316,6 @@ export const DataHubPage: React.FC<DataHubPageProps> = ({
 
           {/* Cards for Data Sources */}
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-            {/* 1. Google Sheet */}
-            <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm flex flex-col justify-between hover:shadow-md transition-shadow relative overflow-hidden group">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-                    <FileSpreadsheet className="w-6 h-6" />
-                  </div>
-                  <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    Sẵn sàng đọc
-                  </span>
-                </div>
-
-                <div>
-                  <h3 className="text-base font-bold text-slate-800">Dán link Google Sheet</h3>
-                  <p className="text-xs text-slate-500 mt-1">
-                    Dùng làm bảng theo dõi Booking: PIC, vận đơn, lịch Air, link video và trạng thái.
-                  </p>
-                </div>
-
-                <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100 space-y-1.5 text-xs text-slate-600">
-                  <div className="flex justify-between">
-                    <span>Điều kiện:</span>
-                    <strong className="text-slate-800">Ai có link đều xem được</strong>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Mục đích:</span>
-                    <strong className="text-emerald-700 font-semibold">Theo dõi tiến độ</strong>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-5 border-t border-slate-100 mt-4 flex items-center gap-2">
-                <button
-                  onClick={handleOpenSheetImport}
-                  className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition-colors flex items-center justify-center gap-1.5"
-                >
-                  <Link className="w-3.5 h-3.5" />
-                  Dán link & kiểm tra dữ liệu
-                </button>
-              </div>
-            </div>
-
             {/* 2. Excel / CSV */}
             <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm flex flex-col justify-between hover:shadow-md transition-shadow relative overflow-hidden group">
               <div className="space-y-4">
@@ -723,14 +652,6 @@ export const DataHubPage: React.FC<DataHubPageProps> = ({
           }}
           onShowToast={onShowToast}
           onSyncAll={handleSyncAll}
-        />
-      )}
-
-      {/* TAB 4: TWO-WAY SYNC ARCHITECTURE */}
-      {activeTab === 'twoway' && (
-        <TwoWaySyncCard
-          onSyncAll={handleSyncAll}
-          onOpenSheetModal={handleOpenSheetImport}
         />
       )}
 

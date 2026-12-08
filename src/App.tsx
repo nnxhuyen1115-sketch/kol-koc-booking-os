@@ -56,7 +56,6 @@ const AddCreatorModal = lazy(() => import('./components/modals/AddCreatorModal')
 const AddCompanyModal = lazy(() => import('./components/modals/AddCompanyModal').then((m) => ({ default: m.AddCompanyModal })));
 const HelpModal = lazy(() => import('./components/modals/HelpModal').then((m) => ({ default: m.HelpModal })));
 import { rebuildProductColorAssignments, registerOrGetProductColor } from './utils/productColorCoding';
-import { googleSheetSyncService } from './services/googleSheetSyncService';
 
 // Công ty = tenant của framework (lấy từ tài khoản đăng nhập). Không có công ty mặc định.
 const companyFromTenant = (t: WorkspaceTenant): Company => ({
@@ -173,28 +172,6 @@ function AppContent() {
     setBookings(newBookings);
     persist('bookings', newBookings);
   };
-
-  // Keep every view on the same Sheet-backed booking state. Booking Operations
-  // also offers a manual sync button, but polling must continue while the user
-  // is on Dashboard or Analytics as well.
-  useEffect(() => {
-    const connection = googleSheetSyncService.getConnectionConfig();
-    if (!connection.isConnected || !connection.sheetUrl) return;
-    let cancelled = false;
-    const pull = async () => {
-      try {
-        const result = await googleSheetSyncService.pullBookings(bookingsRef.current);
-        if (!cancelled && result.isLiveSheet && result.pulledCount > 0) {
-          handleUpdateBookings(result.updatedBookings);
-        }
-      } catch (error) {
-        console.warn('Google Sheet background sync warning:', error);
-      }
-    };
-    pull();
-    const interval = window.setInterval(pull, 45000);
-    return () => { cancelled = true; window.clearInterval(interval); };
-  }, [bookings.length]);
 
   // Initialize and Sync IndexedDB Storage
   useEffect(() => {

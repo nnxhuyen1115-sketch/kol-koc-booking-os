@@ -7,11 +7,6 @@ import {
   Check,
   Truck,
   Video,
-  FileSpreadsheet,
-  CheckCircle2,
-  Clock,
-  AlertTriangle,
-  Send,
   User,
   Package,
   Layers,
@@ -28,15 +23,12 @@ import { BOOKING_STATUS_CONFIG } from '../../data/mockBookingOperations';
 import { currentUser } from '../../data/currentUser';
 import { CreatorAvatar } from '../common/CreatorAvatar';
 import { ProductBadge } from '../common/ProductBadge';
-import { googleSheetSyncService } from '../../services/googleSheetSyncService';
 
 interface BookingDetailDrawerProps {
   booking: BookingRecord | null;
   isOpen: boolean;
   onClose: () => void;
   onSaveBooking: (updatedBooking: BookingRecord) => void;
-  onSyncSingleBooking: (booking: BookingRecord) => Promise<void>;
-  onOpenConflictModal?: (booking: BookingRecord) => void;
   onShowToast: (title: string, desc?: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
 }
 
@@ -45,13 +37,10 @@ export const BookingDetailDrawer: React.FC<BookingDetailDrawerProps> = ({
   isOpen,
   onClose,
   onSaveBooking,
-  onSyncSingleBooking,
-  onOpenConflictModal,
   onShowToast
 }) => {
   const [activeEditingSection, setActiveEditingSection] = useState<string | null>(null);
   const [formData, setFormData] = useState<Partial<BookingRecord>>({});
-  const [isSyncing, setIsSyncing] = useState(false);
 
   if (!isOpen || !booking) return null;
 
@@ -93,26 +82,16 @@ export const BookingDetailDrawer: React.FC<BookingDetailDrawerProps> = ({
       ...booking,
       ...formData,
       updatedAt: nowFormatted,
-      lastUpdatedBy: currentUser.name || 'Xuân Huyền',
-      syncStatus: 'needs_sync'
+      lastUpdatedBy: currentUser.name || 'Xuân Huyền'
     };
 
     onSaveBooking(updated);
     setActiveEditingSection(null);
     onShowToast(
       'Đã lưu thông tin booking',
-      `Cập nhật bởi: ${currentUser.name} lúc ${nowFormatted}. Trạng thái: Chờ đồng bộ Google Sheet.`,
+      `Cập nhật bởi: ${currentUser.name} lúc ${nowFormatted}. Đã lưu vào hệ thống.`,
       'success'
     );
-  };
-
-  const handleQuickSync = async () => {
-    setIsSyncing(true);
-    try {
-      await onSyncSingleBooking(booking);
-    } finally {
-      setIsSyncing(false);
-    }
   };
 
   const statusConfig = BOOKING_STATUS_CONFIG[booking.bookingStatus] || {
@@ -167,51 +146,6 @@ export const BookingDetailDrawer: React.FC<BookingDetailDrawerProps> = ({
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
-
-        {/* Sync Status Banner */}
-        <div className="px-5 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-xs shrink-0">
-          <div className="flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
-            {booking.syncStatus === 'synced' && (
-              <span className="text-emerald-700 font-medium flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                Google Sheet: <strong className="font-semibold">Đã đồng bộ</strong> ({booking.lastSyncedAt || '28/09/2026 12:10'})
-              </span>
-            )}
-            {booking.syncStatus === 'needs_sync' && (
-              <span className="text-amber-700 font-medium flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-amber-500 animate-pulse" />
-                Google Sheet: <strong className="font-semibold">Chờ đồng bộ</strong> (Dữ liệu App vừa sửa)
-              </span>
-            )}
-            {booking.syncStatus === 'conflict' && (
-              <span className="text-rose-700 font-medium flex items-center gap-1">
-                <AlertTriangle className="w-3.5 h-3.5 text-rose-500" />
-                Google Sheet: <strong className="font-semibold">Có thay đổi ở cả hai bên</strong>
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            {booking.syncStatus === 'conflict' && onOpenConflictModal && (
-              <button
-                onClick={() => onOpenConflictModal(booking)}
-                className="px-2.5 py-1 text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors cursor-pointer"
-              >
-                Giải quyết xung đột
-              </button>
-            )}
-            {booking.syncStatus === 'needs_sync' && (
-              <button
-                onClick={handleQuickSync}
-                disabled={isSyncing}
-                className="px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
-              >
-                <Send className="w-3 h-3" />
-                <span>{isSyncing ? 'Đang sync...' : '[ Sync Google Sheet ]'}</span>
-              </button>
-            )}
-          </div>
         </div>
 
         {/* Permission Notice if Viewer */}
@@ -846,76 +780,6 @@ export const BookingDetailDrawer: React.FC<BookingDetailDrawerProps> = ({
             )}
           </div>
 
-          {/* SECTION 7: ĐỒNG BỘ GOOGLE SHEET (Requirement 18) */}
-          {(() => {
-            const conn = googleSheetSyncService.getConnectionConfig();
-            return (
-              <div className="rounded-2xl border border-emerald-100 bg-emerald-50/20 p-4 shadow-2xs space-y-3">
-                <div className="flex items-center justify-between border-b border-emerald-100 pb-2.5">
-                  <div className="flex items-center gap-2 text-xs font-bold text-emerald-950 uppercase tracking-wider">
-                    <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                    7. Google Sheet Sync & Nguồn Dữ Liệu
-                  </div>
-                  {booking.syncStatus === 'needs_sync' && (
-                    <button
-                      onClick={handleQuickSync}
-                      disabled={isSyncing}
-                      className="px-3 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg flex items-center gap-1 shadow-2xs cursor-pointer"
-                    >
-                      <Send className="w-3 h-3" />
-                      <span>{isSyncing ? 'Đang sync...' : '[ Sync ngay ]'}</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
-                  <div>
-                    <span className="text-[11px] text-slate-500 block">Nguồn dữ liệu:</span>
-                    <span className="font-semibold text-emerald-800 flex items-center gap-1 mt-0.5">
-                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                      Google Sheet
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-[11px] text-slate-500 block">Trạng thái đồng bộ:</span>
-                    <span className="font-semibold text-slate-800 mt-0.5 inline-block">
-                      {booking.syncStatus === 'synced'
-                        ? 'Đã đồng bộ ✓'
-                        : booking.syncStatus === 'needs_sync'
-                        ? 'Chờ đồng bộ (App vừa sửa)'
-                        : booking.syncStatus === 'conflict'
-                        ? 'Phát hiện xung đột'
-                        : 'Lỗi đồng bộ'}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-[11px] text-slate-500 block">Spreadsheet:</span>
-                    <span className="font-semibold text-slate-800 truncate block mt-0.5" title={conn.sheetTitle || 'FILE QUẢN LÝ BOOKING SAKOS'}>
-                      {conn.sheetTitle || 'FILE QUẢN LÝ BOOKING SAKOS'}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-[11px] text-slate-500 block">Tab:</span>
-                    <span className="font-bold text-emerald-700 block mt-0.5">
-                      {conn.tabName || 'STAFF BOOKING 4 - HUYỀN'}
-                    </span>
-                  </div>
-
-                  <div className="sm:col-span-2 border-t border-emerald-100/60 pt-2 flex items-center justify-between">
-                    <div>
-                      <span className="text-[11px] text-slate-500">Đồng bộ lần cuối:</span>{' '}
-                      <span className="text-slate-700 font-mono font-medium">
-                        {booking.lastSyncedAt || conn.lastSyncedAt || '28/09/2026 12:31'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
         </div>
 
         {/* Drawer Footer - Audit Info */}
