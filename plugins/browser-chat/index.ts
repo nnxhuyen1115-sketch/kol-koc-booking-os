@@ -76,11 +76,15 @@ export const ZALO_SELECTORS = {
   mineAncestor: '.me'
 };
 
+// TikTok Web (kiểm 08/12/2026, không gửi tin): nút "Tin nhắn" trên hồ sơ (message-button, hiện chậm ~10s)
+// và khung soạn tin (message-input-area > contenteditable "Gửi tin nhắn...") KHỚP. Danh sách tin đã đổi sang
+// dm-new-message-list: cấu trúc một tin + cách nhận biết tin của mình CHƯA kiểm chứng → đọc phản hồi TikTok
+// hiện trả rỗng khi không khớp (không đoán), KOC trả lời trên TikTok cần người xem thủ công.
 export const TIKTOK_SELECTORS = {
   loginButton: '[data-e2e="top-login-button"]',
   messageButton: '[data-e2e="message-button"]',
   composer: '[data-e2e="message-input-area"] div[contenteditable="true"], div[contenteditable="true"][data-e2e*="message"]',
-  bubbles: '[data-e2e="chat-item"]'
+  bubbles: '[data-e2e="dm-new-message-list"] [data-e2e="chat-item"], [data-e2e="chat-item"]'
 };
 
 const zalo: Driver = {
@@ -149,7 +153,7 @@ const tiktok: Driver = {
     const s = await tiktok.detect(page);
     if (s.state !== 'ok') throw new SessionExpiredError(s.detail ?? 'TikTok cần đăng nhập lại.', 'tiktok');
     const btn = page.locator(TIKTOK_SELECTORS.messageButton).first();
-    if (!(await btn.isVisible({ timeout: 8000 }).catch(() => false))) throw new RecipientUnavailableError(`@${handle} không nhận tin nhắn (cần follow nhau hoặc đã tắt DM).`, 'tiktok');
+    if (!(await btn.isVisible({ timeout: 20000 }).catch(() => false))) throw new RecipientUnavailableError(`@${handle} không nhận tin nhắn (cần follow nhau hoặc đã tắt DM).`, 'tiktok');
     await btn.click();
     if (!(await page.locator(TIKTOK_SELECTORS.composer).first().isVisible({ timeout: 10000 }).catch(() => false))) {
       throw new RecipientUnavailableError(`Không mở được khung chat với @${handle}.`, 'tiktok');
