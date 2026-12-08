@@ -10,6 +10,7 @@ export type NavigationRoute =
   | 'kanban' 
   | 'analytics' 
   | 'agents'
+  | 'campaign-agent'
   | 'companies' 
   | 'products' 
   | 'settings'

@@ -37,6 +37,7 @@ const CompaniesPage = lazy(() => import('./pages/CompaniesPage').then((m) => ({ 
 const ProductsPage = lazy(() => import('./pages/ProductsPage').then((m) => ({ default: m.ProductsPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const OwnerControlCenterPage = lazy(() => import('./pages/OwnerControlCenterPage').then((m) => ({ default: m.OwnerControlCenterPage })));
+const CampaignAgentPage = lazy(() => import('./pages/CampaignAgentPage').then((m) => ({ default: m.CampaignAgentPage })));
 const AIAgentCenterPage = lazy(() => import('./pages/AIAgentCenterPage').then((m) => ({ default: m.AIAgentCenterPage })));
 const DataHubPage = lazy(() => import('./pages/DataHubPage').then((m) => ({ default: m.DataHubPage })));
 const BookingRoomPage = lazy(() => import('./pages/BookingRoomPage').then((m) => ({ default: m.BookingRoomPage })));
@@ -107,7 +108,7 @@ function AppContent() {
   // Navigation & Workspace State
   const [currentRoute, setCurrentRoute] = useState<NavigationRoute>(() => {
     const requestedView = new URLSearchParams(window.location.search).get('view');
-    const supportedRoutes: NavigationRoute[] = ['dashboard', 'booking-operations', 'campaigns', 'creators', 'data-hub', 'outreach', 'kanban', 'analytics', 'agents', 'companies', 'products', 'settings', 'booking-room', 'owner-control-center'];
+    const supportedRoutes: NavigationRoute[] = ['dashboard', 'booking-operations', 'campaigns', 'creators', 'data-hub', 'outreach', 'kanban', 'analytics', 'agents', 'campaign-agent', 'companies', 'products', 'settings', 'booking-room', 'owner-control-center'];
     return supportedRoutes.includes(requestedView as NavigationRoute) ? requestedView as NavigationRoute : 'dashboard';
   });
   const [companies, setCompanies] = useState<Company[]>([CURRENT_COMPANY]);
@@ -970,6 +971,8 @@ function AppContent() {
                     bookings={visibleBookings}
                   />
                 )}
+
+                {currentRoute === 'campaign-agent' && <CampaignAgentPage onShowToast={showToast} />}
 
                 {currentRoute === 'agents' && (
                   <AIAgentCenterPage

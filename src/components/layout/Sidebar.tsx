@@ -11,8 +11,9 @@ import {
   Building2,
   Package,
   Settings,
-  Sparkles
-  ,LockKeyhole
+  Sparkles,
+  Bot,
+  LockKeyhole
 } from 'lucide-react';
 import { NavigationRoute } from '../../types';
 import { useAuth } from '../../context/AuthContext';
@@ -67,6 +68,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       title: 'Tiếp cận & AI',
       items: [
         { id: 'outreach', label: 'Outreach', icon: Send, color: 'text-indigo-500', badge: outreachCount > 0 ? outreachCount.toString() : undefined, badgeColor: 'bg-indigo-100 text-indigo-700' },
+        { id: 'campaign-agent', label: 'Campaign Agent', icon: Bot, color: 'text-rose-500' },
         { id: 'agents', label: 'AI Agents', icon: Sparkles, color: 'text-violet-600', badge: 'New', badgeColor: 'bg-violet-600 text-white' }
       ]
     },

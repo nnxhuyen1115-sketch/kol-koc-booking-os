@@ -7,6 +7,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
+import { registerCampaignAgentRoutes } from './server/campaignAgentRoutes';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -90,6 +91,7 @@ async function startServer() {
   const PORT = Number(process.env.PORT || 3000);
 
   app.use(express.json());
+  registerCampaignAgentRoutes(app, path.join(__dirname, '.data'));
 
   // Gmail OAuth: credentials remain server-side. The callback only reports
   // connection status; access tokens are never sent to the browser.
