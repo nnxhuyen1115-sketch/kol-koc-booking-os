@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Bot, Building2, Check, ChevronRight, Loader2, LogIn, LogOut, Play, RefreshCw, Search, Shield, ThumbsDown, Trash2, Upload, UserPlus, X } from 'lucide-react';
+import { AlertTriangle, Bot, MessageCircle, Building2, Check, ChevronRight, Loader2, LogIn, LogOut, Play, RefreshCw, Search, Shield, ThumbsDown, Trash2, Upload, UserPlus, X } from 'lucide-react';
 // Chỉ import kiểu (bị xóa khi build) — giao diện nói chuyện với framework qua /api/fw.
 import type { Campaign, CampaignBrief, CampaignStatus, ResearchRound, StatusEvent } from '../framework/core/campaign/model';
 import type { CampaignSuggestion } from '../framework/core/campaign/suggest';
@@ -150,6 +150,28 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
     setSelectedId(null);
     loadLists().catch((e) => toast.current('Không tải được dữ liệu', e.message, 'error'));
   }, [loadLists]);
+  // Thông báo mới (KOC trả lời, kênh dừng…): hỏi lại mỗi 30 giây, bật toast cho phản hồi mới.
+  const seenNotes = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    seenNotes.current = null;
+    if (!T) return;
+    const poll = () =>
+      call<Notification[]>(`${T}/notifications`)
+        .then((list) => {
+          const first = seenNotes.current == null;
+          const seen = (seenNotes.current ??= new Set());
+          const fresh = list.filter((n) => !seen.has(n.id));
+          fresh.forEach((n) => seen.add(n.id));
+          setNotifications(list);
+          if (first) return;
+          for (const n of fresh.filter((x) => x.kind === 'booking.reply')) toast.current('KOC vừa trả lời', n.message, 'success');
+          if (fresh.some((x) => x.campaignId)) loadDetail().catch(() => undefined);
+        })
+        .catch(() => undefined);
+    poll();
+    const id = window.setInterval(poll, 30_000);
+    return () => window.clearInterval(id);
+  }, [T, loadDetail]);
   useEffect(() => {
     loadDetail().catch(() => setDetail(null));
   }, [loadDetail]);
@@ -224,10 +246,14 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
       {openNotes.length > 0 && (
         <div className="space-y-2">
           {openNotes.map((n) => (
-            <div key={n.id} className={`flex items-start gap-2 rounded-xl border p-3 text-xs ${n.level === 'error' ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span className="flex-1">{n.message}</span>
-              {canWrite && <button className="underline" onClick={() => run('note', () => post(`${T}/notifications/${n.id}/resolve`))}>Đã xử lý</button>}
+            <div key={n.id} className={`flex items-start gap-2 rounded-xl border p-3 text-xs ${n.level === 'error' ? 'border-rose-200 bg-rose-50 text-rose-800' : n.level === 'info' ? 'border-sky-200 bg-sky-50 text-sky-900' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+              {n.kind === 'booking.reply' ? <MessageCircle className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+              <span className="flex-1">
+                {n.message}
+                <span className="block text-[10px] opacity-60 mt-0.5">{new Date(n.createdAt).toLocaleString('vi-VN')}</span>
+              </span>
+              {n.campaignId && n.campaignId !== selectedId && <button className="underline" onClick={() => setSelectedId(n.campaignId)}>Xem campaign</button>}
+              {canWrite && <button className="underline" onClick={() => run('note', () => post(`${T}/notifications/${n.id}/resolve`))}>{n.level === 'info' ? 'Đã xem' : 'Đã xử lý'}</button>}
             </div>
           ))}
         </div>

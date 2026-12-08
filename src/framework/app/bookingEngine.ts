@@ -20,6 +20,13 @@ import { createPluginContext } from '../storage/pluginContext';
 import { tenantScope } from '../storage/tenantStore';
 import type { AppDeps } from './campaignService';
 
+const REPLY_STATUS_LABEL: Record<string, string> = {
+  confirmed: 'đồng ý',
+  declined: 'từ chối',
+  over_budget: 'báo giá vượt ngân sách',
+  replied: 'đã trả lời'
+};
+
 export const JOB = { tick: 'booking.tick', send: 'booking.send', replies: 'booking.replies' } as const;
 
 export interface SendPayload {
@@ -332,6 +339,15 @@ export const bookingEngine = (deps: AppDeps, tenantId: string) => {
           } else if (intent === 'agree') next = { ...next, status: 'confirmed', dropReason: null };
           else next = { ...next, status: 'replied', needsHuman: true };
           repo.updateCandidate(next);
+          // Báo trong hệ thống cho người của tenant này (chỉ tenant này thấy).
+          const snippet = r.text.replace(/\s+/g, ' ').trim();
+          channels.notify({
+            level: 'info',
+            kind: 'booking.reply',
+            message: `${cand.creator.displayName} trả lời qua ${adapter.displayName} (${campaign.name}): "${snippet.length > 140 ? `${snippet.slice(0, 140)}…` : snippet}" → ${REPLY_STATUS_LABEL[next.status] ?? next.status}${next.needsHuman ? ', cần người xử lý' : ''}.`,
+            channel: p.channel,
+            campaignId: p.campaignId
+          });
           scope.audit({ actorUserId: null, action: 'booking.reply', targetType: 'candidate', targetId: cand.id, detail: { channel: p.channel, intent, status: next.status } });
         });
       }

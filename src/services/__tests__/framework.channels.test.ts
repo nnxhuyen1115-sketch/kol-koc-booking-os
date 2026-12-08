@@ -78,6 +78,10 @@ test('Gmail: kết nối OAuth lưu refresh token mã hóa theo tenant; gửi/đ
   assert.deepEqual(replies.map((r) => [r.externalId, r.text]), [['b', 'Ok mình nhận nha']]);
   await assert.rejects(gmail.send(ctx('acme', 'gmail'), acc, { idempotencyKey: 'k2', kind: 'invitation', recipient: { address: 'khong-phai-email', displayName: 'x' }, body: 'x' }), RecipientUnavailableError);
   assert.equal(stripQuoted('Ok\nOn Mon, X wrote:\n> cũ'), 'Ok');
+  // Gmail tiếng Việt ngắt dòng trước "đã viết:", có dòng trống ở giữa.
+  assert.equal(stripQuoted('OK\r\n\r\nVào Thứ 3, 8 thg 12, 2026 vào lúc 16:08 Team <a@b.vn>\r\nđã viết:\r\n> Chào bạn'), 'OK');
+  assert.equal(stripQuoted('Ok nha\n\nOn Tue, Dec 8, 2026 at 4:08 PM Team <a@b.vn>\nwrote:\n> hi'), 'Ok nha');
+  assert.equal(stripQuoted('Giá 5tr/video\nVào thứ 3 mình đã viết xong kịch bản'), 'Giá 5tr/video\nVào thứ 3 mình đã viết xong kịch bản');
 });
 
 test('Gmail: quyền bị thu hồi → SessionExpiredError (engine dừng tài khoản, không thử vượt)', async () => {

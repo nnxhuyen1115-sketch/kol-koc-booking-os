@@ -223,6 +223,16 @@ test('phản hồi: đồng ý → confirmed; báo giá vượt ngân sách → 
   assert.deepEqual([byName(1).status, byName(1).quotedPriceVnd], ['over_budget', 5_000_000]);
   assert.deepEqual([byName(2).status, byName(2).needsHuman], ['replied', true]);
   assert.equal(byName(3).status, 'contacted');
+  // Mỗi phản hồi mới thành một thông báo trong hệ thống, chỉ tenant đó thấy, không lặp khi đọc lại.
+  const replyNotes = () => channelRepo(s.db, 'acme').notifications().filter((n) => n.kind === 'booking.reply');
+  assert.equal(replyNotes().length, 3);
+  assert.ok(replyNotes().every((n) => n.level === 'info' && n.campaignId === id));
+  assert.ok(replyNotes().some((n) => n.message.includes(sent[0].message.recipient.displayName) && /đồng ý/.test(n.message)));
+  assert.ok(replyNotes().some((n) => /vượt ngân sách/.test(n.message)));
+  assert.equal(channelRepo(s.db, 'globex').notifications().length, 0);
+  s.tick('acme', id);
+  await s.worker.drain();
+  assert.equal(replyNotes().length, 3, 'đọc lại không tạo thông báo trùng');
 
   s.advance(2 * 24 * HOUR + 1000);
   s.tick('acme', id);

@@ -50,7 +50,8 @@ const decodeBody = (payload: any): string => {
 /** Bỏ phần trích dẫn thư cũ. */
 export const stripQuoted = (text: string) =>
   text
-    .split(/\r?\n(?:On .+wrote:|Vào .+đã viết:|-{2,} ?Original Message)/)[0]
+    // Dòng mở đầu trích dẫn có thể bị Gmail ngắt xuống dòng ("…<email>\nđã viết:"), nên cho phép vắt qua vài dòng.
+    .split(/\r?\n\s*(?:On [^\n]+(?:\r?\n[^\n]+){0,2}?\s*wrote:|Vào [^\n]+(?:\r?\n[^\n]+){0,2}?\s*đã viết:|-{2,} ?Original Message)/)[0]
     .split('\n')
     .filter((l) => !l.startsWith('>'))
     .join('\n')
