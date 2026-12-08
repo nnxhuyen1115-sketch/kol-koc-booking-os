@@ -2,7 +2,45 @@
 
 Tenant = một công ty dùng agent booking. Mỗi tenant có dữ liệu, cấu hình, khóa mã hóa, secret và phiên đăng nhập kênh riêng. Không có đường tắt nào để tenant này đọc được dữ liệu của tenant khác. Phần dưới đây là những gì cần làm để đưa một công ty mới vào dùng.
 
-> Chưa có giao diện quản trị đa tenant (nằm ngoài phạm vi). Việc tạo tenant và mời thành viên đầu tiên làm bằng script dòng lệnh. Sau đó owner của tenant tự cấu hình qua API hoặc giao diện.
+Có hai cách đưa một công ty vào:
+
+- **A. Công ty tự đăng ký (khuyên dùng).** Người của công ty đăng nhập Google rồi gửi yêu cầu. Quản trị nền tảng bấm duyệt. Sau đó công ty tự mời thành viên và nhập khóa API trên giao diện.
+- **B. Quản trị tạo bằng dòng lệnh.** Dùng các bước 1–2 bên dưới.
+
+## Cách A: công ty tự đăng ký, quản trị nền tảng duyệt
+
+1. **Cấp quyền quản trị nền tảng** cho người sẽ duyệt. Việc này làm một lần, bằng dòng lệnh trên server:
+   ```bash
+   npx tsx scripts/framework-admin.ts grant-admin admin@congty.vn
+   ```
+   Quản trị nền tảng chỉ duyệt, tạm khóa và mở lại công ty. Họ **không** xem được campaign, KOC, tin nhắn hay khóa API bên trong một công ty, trừ khi chính họ được mời làm thành viên của công ty đó.
+2. **Người của công ty mới** mở trang Campaign Agent và bấm **Đăng nhập Google**. Mọi email Google đã xác minh đều đăng nhập được. Người chưa thuộc công ty nào chỉ thấy form **"Gửi yêu cầu tạo công ty"**: nhập tên công ty và giới thiệu ngắn. Mỗi người chỉ có một yêu cầu đang chờ tại một thời điểm.
+3. **Quản trị nền tảng** vào tab **Quản trị nền tảng** và chọn **Duyệt & tạo công ty** hoặc **Từ chối** (bắt buộc ghi lý do; người gửi sẽ thấy lý do). Khi duyệt:
+   - hệ thống tạo tenant với mã tự sinh từ tên, ví dụ "Công ty Balo Đông Á" → `cong-ty-balo-dong-a`; nếu mã đã có thì thêm `-2`, `-3`…;
+   - người gửi yêu cầu trở thành **owner + approver**.
+4. **Owner của công ty** vào tab **Công ty** để:
+   - mời thành viên bằng email Google và chọn vai trò;
+   - nhập khóa API riêng của công ty (Kalodata, Gemini…). Khóa được lưu mã hóa và không đọc ra lại được.
+5. Owner vào **Kênh liên hệ** để tự đăng nhập Gmail, Zalo, TikTok (xem mục 5 bên dưới).
+
+API tương ứng:
+
+| Việc | API |
+|---|---|
+| Gửi yêu cầu tạo công ty | `POST /api/fw/tenant-requests` `{ companyName, note? }` |
+| Hủy yêu cầu đang chờ | `POST /api/fw/tenant-requests/:id/cancel` |
+| Xem trạng thái tài khoản và yêu cầu của mình | `GET /api/fw/me` → `tenants`, `isPlatformAdmin`, `requests` |
+| (Quản trị) danh sách yêu cầu | `GET /api/fw/admin/tenant-requests[?status=pending]` |
+| (Quản trị) duyệt | `POST /api/fw/admin/tenant-requests/:id/approve` `{ tenantId? }` |
+| (Quản trị) từ chối | `POST /api/fw/admin/tenant-requests/:id/reject` `{ reason }` |
+| (Quản trị) danh sách công ty | `GET /api/fw/admin/tenants` |
+| (Quản trị) tạm khóa / mở lại | `POST /api/fw/admin/tenants/:tenantId/status` `{ status: "active" \| "suspended" }` |
+
+Mọi API quản trị trả 403 với người không phải quản trị nền tảng, kể cả owner của công ty khác.
+
+## Cách B: tạo bằng dòng lệnh
+
+Các bước 1–2 dưới đây. Bước 3–6 dùng chung cho cả hai cách.
 
 ## 0. Chuẩn bị server (làm một lần cho cả nền tảng)
 
@@ -37,7 +75,7 @@ npx tsx scripts/framework-admin.ts create-tenant acme "Công ty Acme"
 
 ## 2. Mời thành viên
 
-Chỉ email đã được mời mới đăng nhập Google được.
+Chỉ người đã được mời mới thấy và dùng được dữ liệu của công ty. Người chưa được mời vẫn đăng nhập được, nhưng chỉ thấy form gửi yêu cầu tạo công ty.
 
 ```bash
 npx tsx scripts/framework-admin.ts add-member acme owner@acme.vn owner
@@ -53,7 +91,7 @@ npx tsx scripts/framework-admin.ts add-member acme nhanvien@acme.vn viewer
 
 Một người có thể giữ nhiều vai trò, ví dụ `owner,approver`. Người không thuộc tenant gọi API của tenant sẽ nhận 404, để không lộ việc tenant đó có tồn tại.
 
-Sau bước này, owner có thể tự mời thêm người qua `PUT /api/fw/tenants/:id/members` với body `{ "email": "...", "roles": ["viewer"] }`.
+Sau bước này, owner tự mời thêm người ở tab **Công ty** trên giao diện, hoặc qua API `PUT /api/fw/tenants/:id/members` với body `{ "email": "...", "roles": ["viewer"] }`.
 
 ## 3. Cấu hình tenant (owner)
 
@@ -89,6 +127,8 @@ Các khóa đáng chú ý:
 Có thể thêm template campaign riêng của tenant qua `PUT /api/fw/tenants/acme/templates/:templateId`. Template của tenant ghi đè template mặc định có cùng id.
 
 ## 4. Nhập secret (owner)
+
+Cách nhanh nhất là vào tab **Công ty → Khóa API của công ty** trên giao diện. Qua API:
 
 Tên secret có dạng `<plugin>.<khóa>`. Plugin chỉ đọc được secret trong namespace của chính nó.
 

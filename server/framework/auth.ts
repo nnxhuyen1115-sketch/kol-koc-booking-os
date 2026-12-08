@@ -121,9 +121,9 @@ export const createFrameworkAuth = (
         throw new LoginError('bad_id_token', 'Thông tin đăng nhập từ Google không hợp lệ.');
       }
       if (claims.email_verified !== true) throw new LoginError('email_unverified', 'Email Google chưa được xác minh.');
-      const user = platform.findUserByEmail(claims.email);
-      if (!user) throw new LoginError('not_invited', 'Tài khoản này chưa được mời vào tenant nào. Liên hệ owner để được thêm.');
-      if (typeof claims.name === 'string' && claims.name !== user.name) platform.upsertUser(user.email, claims.name);
+      // Ai có email Google đã xác minh đều đăng nhập được. Người chưa thuộc công ty nào chỉ thấy form
+      // gửi yêu cầu tạo công ty (quản trị nền tảng duyệt) — không đọc được dữ liệu tenant nào.
+      const user = platform.upsertUser(claims.email, typeof claims.name === 'string' ? claims.name : null);
       return { user, ...createSession(user.userId) };
     },
 

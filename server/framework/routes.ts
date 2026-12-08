@@ -10,6 +10,7 @@ import type { FrameworkRuntime } from './bootstrap';
 import { campaignService, StateError } from '../../src/framework/app/campaignService';
 import { ResearchFailedError, researchService } from '../../src/framework/app/researchService';
 import { bookingService } from '../../src/framework/app/bookingService';
+import { createOnboardingStore, NotPlatformAdminError, OnboardingError } from '../../src/framework/storage/onboardingStore';
 import crypto from 'node:crypto';
 import { InvalidTransitionError } from '../../src/framework/core/campaign/stateMachine';
 import { ConflictError, NotFoundError } from '../../src/framework/storage/campaignStore';
@@ -33,7 +34,8 @@ const clearSessionCookie = (res: Response) => res.setHeader('Set-Cookie', `${SES
 
 /** Lỗi nghiệp vụ → HTTP; không lộ stack/chi tiết nội bộ. */
 export const sendError = (res: Response, e: unknown) => {
-  if (e instanceof ForbiddenError) return res.status(403).json({ message: e.message });
+  if (e instanceof ForbiddenError || e instanceof NotPlatformAdminError) return res.status(403).json({ message: e.message });
+  if (e instanceof OnboardingError) return res.status(409).json({ message: e.message });
   if (e instanceof ConfigValidationError) return res.status(400).json({ message: 'Config không hợp lệ.', errors: e.errors });
   if (e instanceof TemplateValidationError) return res.status(400).json({ message: 'Template không hợp lệ.', errors: e.errors });
   if (e instanceof NotFoundError) return res.status(404).json({ message: e.message });
@@ -117,8 +119,45 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
 
   app.get('/api/fw/me', authed, (req: FrameworkRequest, res) => {
     const user = req.fwUser!;
-    res.json({ user, tenants: platform.tenantsOfUser(user.userId).map((t) => ({ tenantId: t.tenantId, name: t.name, companyId: t.companyId, roles: t.roles })) });
+    res.json({
+      user,
+      tenants: platform.tenantsOfUser(user.userId).map((t) => ({ tenantId: t.tenantId, name: t.name, companyId: t.companyId, roles: t.roles })),
+      isPlatformAdmin: onboarding.isAdmin(user.userId),
+      requests: onboarding.mine(user.userId)
+    });
   });
+
+  // ---------- Công ty tự đăng ký, quản trị nền tảng duyệt ----------
+  const onboarding = createOnboardingStore(db);
+  const wrap =
+    (fn: (req: FrameworkRequest) => unknown) =>
+    async (req: FrameworkRequest, res: Response) => {
+      try {
+        res.json(await fn(req));
+      } catch (e) {
+        sendError(res, e);
+      }
+    };
+  app.post('/api/fw/tenant-requests', authed, wrap((req) => onboarding.submit(req.fwUser!.userId, req.body ?? {})));
+  app.post('/api/fw/tenant-requests/:id/cancel', authed, wrap((req) => (onboarding.cancel(req.fwUser!.userId, String(req.params.id)), { ok: true })));
+  app.get('/api/fw/admin/tenant-requests', authed, wrap((req) => onboarding.list(req.fwUser!.userId, req.query.status === 'pending' ? 'pending' : undefined)));
+  app.post(
+    '/api/fw/admin/tenant-requests/:id/approve',
+    authed,
+    wrap((req) => onboarding.approve(req.fwUser!.userId, String(req.params.id), { tenantId: typeof req.body?.tenantId === 'string' ? req.body.tenantId : undefined }))
+  );
+  app.post('/api/fw/admin/tenant-requests/:id/reject', authed, wrap((req) => onboarding.reject(req.fwUser!.userId, String(req.params.id), req.body?.reason)));
+  app.get('/api/fw/admin/tenants', authed, wrap((req) => onboarding.tenants(req.fwUser!.userId)));
+  app.post(
+    '/api/fw/admin/tenants/:tenantId/status',
+    authed,
+    wrap((req) => {
+      const status = req.body?.status;
+      if (status !== 'active' && status !== 'suspended') throw new Error('status phải là active hoặc suspended.');
+      onboarding.setTenantStatus(req.fwUser!.userId, String(req.params.tenantId), status);
+      return { ok: true };
+    })
+  );
 
   app.get('/api/fw/tenants/:tenantId/config', authed, requireTenant(db, 'tenant.read'), (req: FrameworkRequest, res) => {
     try {

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Bot, Check, ChevronRight, Loader2, LogIn, LogOut, Play, RefreshCw, Search, ThumbsDown, X } from 'lucide-react';
+import { AlertTriangle, Bot, Building2, Check, ChevronRight, KeyRound, Loader2, LogIn, LogOut, Play, RefreshCw, Search, Shield, ThumbsDown, Trash2, UserPlus, X } from 'lucide-react';
 // Chỉ import kiểu (bị xóa khi build) — giao diện nói chuyện với framework qua /api/fw.
 import type { Campaign, CampaignBrief, CampaignStatus, ResearchRound, StatusEvent } from '../framework/core/campaign/model';
 import type { CampaignSuggestion } from '../framework/core/campaign/suggest';
@@ -15,6 +15,18 @@ interface Props {
 interface Me {
   user: { userId: string; email: string; displayName?: string | null };
   tenants: Array<{ tenantId: string; name: string; roles: Role[] }>;
+  isPlatformAdmin: boolean;
+  requests: TenantRequest[];
+}
+interface TenantRequest {
+  id: string;
+  email: string;
+  companyName: string;
+  note: string | null;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  tenantId: string | null;
+  reason: string | null;
+  createdAt: string;
 }
 interface CampaignDetail { campaign: Campaign; history: StatusEvent[]; brief: CampaignBrief | null }
 interface ChannelInfo {
@@ -73,6 +85,7 @@ const card = 'bg-white rounded-2xl border border-slate-200 p-4';
 export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
   const toast = useRef(onShowToast);
   toast.current = onShowToast;
+  const notify = useCallback<Toast>((t, m, k) => toast.current(t, m, k), []);
   const [me, setMe] = useState<Me | null | 'anon'>(null);
   const [tenantId, setTenantId] = useState<string | null>(() => localStorage.getItem('fw.tenant'));
   const [suggestions, setSuggestions] = useState<CampaignSuggestion[]>([]);
@@ -82,6 +95,7 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<CampaignDetail | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [tab, setTab] = useState<'campaign' | 'company' | 'admin'>('campaign');
 
   const tenant = me && me !== 'anon' ? me.tenants.find((t) => t.tenantId === tenantId) ?? null : null;
   const roles = tenant?.roles ?? [];
@@ -90,13 +104,18 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
   const canWrite = isOwner || isApprover;
   const T = tenant ? `/api/fw/tenants/${encodeURIComponent(tenant.tenantId)}` : '';
 
+  const reloadMe = useCallback(
+    () =>
+      call<Me>('/api/fw/me')
+        .then((m) => {
+          setMe(m);
+          setTenantId((cur) => (m.tenants.some((t) => t.tenantId === cur) ? cur : m.tenants[0]?.tenantId ?? null));
+        })
+        .catch((e) => (e instanceof HttpError && e.status === 401 ? setMe('anon') : toast.current('Không tải được tài khoản', e.message, 'error'))),
+    []
+  );
   useEffect(() => {
-    call<Me>('/api/fw/me')
-      .then((m) => {
-        setMe(m);
-        if (!m.tenants.some((t) => t.tenantId === tenantId)) setTenantId(m.tenants[0]?.tenantId ?? null);
-      })
-      .catch((e) => (e instanceof HttpError && e.status === 401 ? setMe('anon') : toast.current('Không tải được tài khoản', e.message, 'error')));
+    reloadMe();
     const q = new URLSearchParams(window.location.search);
     if (q.get('connected') === '1') toast.current('Đã kết nối kênh', q.get('channel') ?? '', 'success');
     if (q.get('connected') === '0') toast.current('Chưa kết nối được kênh', q.get('channel') ?? '', 'warning');
@@ -160,8 +179,14 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
         <a className={primary} href="/api/fw/auth/login"><LogIn className="w-4 h-4" /> Đăng nhập Google</a>
       </div>
     );
+  const logout = () => post('/api/fw/auth/logout').then(() => setMe('anon'));
   if (!tenant)
-    return <div className={`${card} max-w-md mx-auto mt-10 text-sm text-slate-600`}>Tài khoản {me.user.email} chưa thuộc công ty nào. Nhờ owner của công ty mời bạn.</div>;
+    return (
+      <div className="space-y-4 max-w-3xl mx-auto mt-6">
+        <Onboarding me={me} reload={reloadMe} onLogout={logout} toast={notify} />
+        {me.isPlatformAdmin && <AdminPanel toast={notify} onChanged={reloadMe} />}
+      </div>
+    );
 
   const openNotes = notifications.filter((n) => !n.resolvedAt);
 
@@ -177,8 +202,19 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
           {me.tenants.map((t) => <option key={t.tenantId} value={t.tenantId}>{t.name}</option>)}
         </select>
         <span className="text-[11px] text-slate-500">{me.user.email} · {roles.join(', ')}</span>
-        <button className={secondary} onClick={() => post('/api/fw/auth/logout').then(() => setMe('anon'))}><LogOut className="w-3.5 h-3.5" /> Thoát</button>
+        <button className={secondary} onClick={logout}><LogOut className="w-3.5 h-3.5" /> Thoát</button>
       </div>
+
+      <nav className="flex gap-1 border-b border-slate-200">
+        {([['campaign', 'Campaign', Bot], ['company', 'Công ty', Building2], ...(me.isPlatformAdmin ? [['admin', 'Quản trị nền tảng', Shield]] : [])] as Array<[typeof tab, string, typeof Bot]>).map(([k, label, Icon]) => (
+          <button key={k} onClick={() => setTab(k)} className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 -mb-px ${tab === k ? 'border-rose-600 text-rose-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
+            <Icon className="w-3.5 h-3.5" /> {label}
+          </button>
+        ))}
+      </nav>
+      {tab === 'company' && <CompanyPanel key={T} T={T} isOwner={isOwner} myUserId={me.user.userId} toast={notify} />}
+      {tab === 'admin' && me.isPlatformAdmin && <AdminPanel toast={notify} onChanged={reloadMe} />}
+      {tab === 'campaign' && (<>
 
       {openNotes.length > 0 && (
         <div className="space-y-2">
@@ -235,6 +271,214 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
           )}
         </main>
       </div>
+      </>)}
+    </div>
+  );
+};
+
+type Toast = (title: string, message: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
+const input = 'rounded-xl border border-slate-200 px-3 py-2 text-sm';
+const REQ_VI: Record<TenantRequest['status'], string> = { pending: 'Đang chờ duyệt', approved: 'Đã duyệt', rejected: 'Bị từ chối', cancelled: 'Đã hủy' };
+
+/** Người chưa thuộc công ty nào: gửi yêu cầu tạo công ty, quản trị nền tảng duyệt. */
+const Onboarding: React.FC<{ me: Me; reload: () => Promise<void>; onLogout: () => void; toast: Toast }> = ({ me, reload, onLogout, toast }) => {
+  const [name, setName] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const pending = me.requests.find((r) => r.status === 'pending');
+  const last = me.requests[0];
+  const act = async (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true);
+    try {
+      await fn();
+      toast(ok, '', 'success');
+      await reload();
+    } catch (e) {
+      toast('Không thực hiện được', (e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className={`${card} space-y-4`}>
+      <div className="flex items-start gap-3">
+        <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-violet-500 to-rose-500 text-white flex items-center justify-center shrink-0"><Building2 className="w-5 h-5" /></div>
+        <div className="flex-1">
+          <h1 className="text-lg font-bold text-slate-900">Đưa công ty của bạn lên Campaign Agent</h1>
+          <p className="text-xs text-slate-500">Đăng nhập: {me.user.email}. Nếu công ty bạn đã dùng hệ thống, nhờ owner công ty mời email này. Nếu chưa, gửi yêu cầu tạo công ty bên dưới.</p>
+        </div>
+        <button className={secondary} onClick={onLogout}><LogOut className="w-3.5 h-3.5" /> Thoát</button>
+      </div>
+      {pending ? (
+        <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800 flex flex-wrap items-center gap-2">
+          <span className="flex-1">Yêu cầu tạo <b>{pending.companyName}</b> đang chờ quản trị nền tảng duyệt.</span>
+          <button className={secondary} disabled={busy} onClick={() => reload()}><RefreshCw className="w-3.5 h-3.5" /> Kiểm tra lại</button>
+          <button className={secondary} disabled={busy} onClick={() => act(() => post(`/api/fw/tenant-requests/${pending.id}/cancel`), 'Đã hủy yêu cầu')}>Hủy yêu cầu</button>
+        </div>
+      ) : (
+        <>
+          {last?.status === 'rejected' && <p className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700">Yêu cầu "{last.companyName}" bị từ chối: {last.reason}</p>}
+          <div className="grid gap-2">
+            <input className={input} placeholder="Tên công ty (vd: Công ty TNHH Balo Đông Á)" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
+            <textarea className={input} rows={3} placeholder="Giới thiệu ngắn: ngành hàng, nhu cầu booking KOL/KOC… (không bắt buộc)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
+            <div><button className={primary} disabled={busy || name.trim().length < 2} onClick={() => act(() => post('/api/fw/tenant-requests', { companyName: name, note }), 'Đã gửi yêu cầu')}>Gửi yêu cầu tạo công ty</button></div>
+          </div>
+          <p className="text-[11px] text-slate-400">Khi được duyệt, bạn thành owner + approver của công ty mới, tự mời thành viên và nhập khóa API riêng. Dữ liệu các công ty tách biệt hoàn toàn.</p>
+        </>
+      )}
+    </div>
+  );
+};
+
+/** Quản trị nền tảng: duyệt công ty đăng ký, tạm khóa/mở lại. Không xem được dữ liệu bên trong công ty. */
+const AdminPanel: React.FC<{ toast: Toast; onChanged: () => void }> = ({ toast, onChanged }) => {
+  const [requests, setRequests] = useState<TenantRequest[]>([]);
+  const [tenants, setTenants] = useState<Array<{ tenantId: string; name: string; status: string; members: number; createdAt: string }>>([]);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const [r, t] = await Promise.all([call<TenantRequest[]>('/api/fw/admin/tenant-requests'), call<typeof tenants>('/api/fw/admin/tenants')]);
+    setRequests(r);
+    setTenants(t);
+  }, []);
+  useEffect(() => { load().catch((e) => toast('Không tải được', e.message, 'error')); }, [load, toast]);
+  const act = async (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true);
+    try {
+      await fn();
+      toast(ok, '', 'success');
+      onChanged();
+    } catch (e) {
+      toast('Không thực hiện được', (e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+      await load().catch(() => undefined);
+    }
+  };
+  const pending = requests.filter((r) => r.status === 'pending');
+  return (
+    <div className="space-y-4">
+      <section className={card}>
+        <h2 className="text-sm font-bold text-slate-900 mb-2 flex items-center gap-1.5"><Shield className="w-4 h-4 text-rose-500" /> Yêu cầu tạo công ty ({pending.length} chờ duyệt)</h2>
+        {pending.length === 0 && <p className="text-xs text-slate-400">Không có yêu cầu nào đang chờ.</p>}
+        <div className="space-y-2">
+          {pending.map((r) => (
+            <div key={r.id} className="rounded-xl border border-slate-100 p-3 text-xs space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <b className="text-sm text-slate-900 flex-1">{r.companyName}</b>
+                <span className="text-slate-500">{r.email} · {new Date(r.createdAt).toLocaleString('vi-VN')}</span>
+              </div>
+              {r.note && <p className="text-slate-600">{r.note}</p>}
+              <div className="flex gap-2 pt-1">
+                <button className={primary} disabled={busy} onClick={() => act(() => post(`/api/fw/admin/tenant-requests/${r.id}/approve`), `Đã tạo công ty ${r.companyName}`)}><Check className="w-3.5 h-3.5" /> Duyệt & tạo công ty</button>
+                <button className={secondary} disabled={busy} onClick={() => { const reason = prompt('Lý do từ chối (người gửi sẽ thấy):'); if (reason?.trim()) act(() => post(`/api/fw/admin/tenant-requests/${r.id}/reject`, { reason }), 'Đã từ chối'); }}><X className="w-3.5 h-3.5" /> Từ chối</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className={card}>
+        <h2 className="text-sm font-bold text-slate-900 mb-2">Các công ty ({tenants.length})</h2>
+        <table className="w-full text-xs">
+          <thead className="text-slate-400 text-left"><tr><th className="py-1">Công ty</th><th>Mã</th><th>Thành viên</th><th>Trạng thái</th><th /></tr></thead>
+          <tbody>
+            {tenants.map((t) => (
+              <tr key={t.tenantId} className="border-t border-slate-100">
+                <td className="py-1.5 font-semibold text-slate-800">{t.name}</td>
+                <td className="text-slate-500">{t.tenantId}</td>
+                <td>{t.members}</td>
+                <td className={t.status === 'active' ? 'text-emerald-600' : 'text-rose-600'}>{t.status === 'active' ? 'hoạt động' : 'tạm khóa'}</td>
+                <td className="text-right">
+                  <button className={secondary} disabled={busy} onClick={() => { const next = t.status === 'active' ? 'suspended' : 'active'; if (next === 'active' || confirm(`Tạm khóa ${t.name}? Mọi tác vụ của công ty này sẽ dừng.`)) act(() => post(`/api/fw/admin/tenants/${t.tenantId}/status`, { status: next }), next === 'active' ? 'Đã mở lại' : 'Đã tạm khóa'); }}>
+                    {t.status === 'active' ? 'Tạm khóa' : 'Mở lại'}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="text-[11px] text-slate-400 mt-2">Quản trị nền tảng chỉ thấy thông tin chung; không xem được campaign, KOC hay tin nhắn bên trong công ty.</p>
+      </section>
+    </div>
+  );
+};
+
+/** Owner tự quản lý công ty: mời thành viên, nhập khóa API riêng (lưu mã hóa, không đọc ra lại được). */
+const CompanyPanel: React.FC<{ T: string; isOwner: boolean; myUserId: string; toast: Toast }> = ({ T, isOwner, myUserId, toast }) => {
+  const [members, setMembers] = useState<Array<{ userId: string; email: string; name: string | null; roles: Role[] }>>([]);
+  const [plugins, setPlugins] = useState<Array<{ id: string; kind: string; displayName: string; secrets: Array<{ key: string; label: string; required: boolean }> }>>([]);
+  const [secretNames, setSecretNames] = useState<Set<string>>(new Set());
+  const [email, setEmail] = useState('');
+  const [newRoles, setNewRoles] = useState<Role[]>(['viewer']);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const [m, p] = await Promise.all([call<typeof members>(`${T}/members`), call<typeof plugins>('/api/fw/plugins')]);
+    setMembers(m);
+    setPlugins(p.filter((x) => x.secrets.length > 0));
+    if (isOwner) setSecretNames(new Set((await call<Array<{ name: string }>>(`${T}/secrets`)).map((x) => x.name)));
+  }, [T, isOwner]);
+  useEffect(() => { load().catch((e) => toast('Không tải được', e.message, 'error')); }, [load, toast]);
+  const act = async (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true);
+    try {
+      await fn();
+      toast(ok, '', 'success');
+    } catch (e) {
+      toast('Không thực hiện được', (e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+      await load().catch(() => undefined);
+    }
+  };
+  const ROLE_VI: Record<Role, string> = { owner: 'Owner (quản lý)', approver: 'Approver (duyệt)', viewer: 'Viewer (xem)' };
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <section className={`${card} space-y-3`}>
+        <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5"><UserPlus className="w-4 h-4 text-rose-500" /> Thành viên</h2>
+        <div className="space-y-1">
+          {members.map((m) => (
+            <div key={m.userId} className="flex items-center gap-2 text-xs border-b border-slate-50 py-1.5">
+              <span className="flex-1 text-slate-800">{m.name ? `${m.name} · ` : ''}{m.email}</span>
+              <span className="text-slate-500">{m.roles.join(', ')}</span>
+              {isOwner && m.userId !== myUserId && (
+                <button className="text-slate-400 hover:text-rose-600" title="Gỡ khỏi công ty" disabled={busy} onClick={() => confirm(`Gỡ ${m.email} khỏi công ty?`) && act(() => call(`${T}/members/${m.userId}`, { method: 'DELETE' }), 'Đã gỡ thành viên')}><Trash2 className="w-3.5 h-3.5" /></button>
+              )}
+            </div>
+          ))}
+        </div>
+        {isOwner ? (
+          <div className="space-y-2 rounded-xl bg-slate-50 p-3">
+            <input className={`${input} w-full`} type="email" placeholder="Email Google của người được mời" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <div className="flex flex-wrap gap-3 text-xs">
+              {(['owner', 'approver', 'viewer'] as Role[]).map((r) => (
+                <label key={r} className="inline-flex items-center gap-1"><input type="checkbox" checked={newRoles.includes(r)} onChange={() => setNewRoles(newRoles.includes(r) ? newRoles.filter((x) => x !== r) : [...newRoles, r])} /> {ROLE_VI[r]}</label>
+              ))}
+            </div>
+            <button className={primary} disabled={busy || !email.includes('@') || newRoles.length === 0} onClick={() => act(() => call(`${T}/members`, { method: 'PUT', body: JSON.stringify({ email, roles: newRoles }) }), 'Đã mời — người này đăng nhập Google bằng đúng email là vào được').then(() => setEmail(''))}>Mời / cập nhật vai trò</button>
+            <p className="text-[11px] text-slate-400">Chỉ approver duyệt được đề xuất và danh sách KOC trước khi agent nhắn tin.</p>
+          </div>
+        ) : <p className="text-[11px] text-slate-400">Chỉ owner mời được thành viên.</p>}
+      </section>
+
+      <section className={`${card} space-y-3`}>
+        <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5"><KeyRound className="w-4 h-4 text-rose-500" /> Khóa API của công ty</h2>
+        {!isOwner ? <p className="text-xs text-slate-400">Chỉ owner xem và nhập khóa API.</p> : plugins.map((p) => p.secrets.map((sec) => {
+          const name = `${p.id}.${sec.key}`;
+          return (
+            <div key={name} className="space-y-1 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-slate-800 flex-1">{p.displayName} — {sec.label}</span>
+                <span className={secretNames.has(name) ? 'text-emerald-600' : sec.required ? 'text-amber-600' : 'text-slate-400'}>{secretNames.has(name) ? 'đã nhập' : sec.required ? 'chưa nhập' : 'không bắt buộc'}</span>
+              </div>
+              <div className="flex gap-2">
+                <input className={`${input} flex-1`} type="password" autoComplete="off" placeholder={secretNames.has(name) ? 'Nhập để thay khóa mới' : 'Dán khóa vào đây'} value={values[name] ?? ''} onChange={(e) => setValues({ ...values, [name]: e.target.value })} />
+                <button className={secondary} disabled={busy || !values[name]?.trim()} onClick={() => act(() => call(`${T}/secrets/${name}`, { method: 'PUT', body: JSON.stringify({ value: values[name].trim() }) }), 'Đã lưu khóa (mã hóa)').then(() => setValues({ ...values, [name]: '' }))}>Lưu</button>
+              </div>
+            </div>
+          );
+        }))}
+        <p className="text-[11px] text-slate-400">Khóa được mã hóa bằng khóa riêng của công ty; sau khi lưu không ai đọc ra lại được, kể cả quản trị nền tảng.</p>
+      </section>
     </div>
   );
 };

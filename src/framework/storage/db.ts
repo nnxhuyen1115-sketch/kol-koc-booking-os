@@ -6,7 +6,8 @@ export type Db = DatabaseSync;
  * Bảng không có tenant_id — CHỈ là danh tính toàn cục (một người có thể thuộc nhiều tenant).
  * Không bảng nào trong danh sách này được chứa dữ liệu nghiệp vụ. Test schema kiểm tra điều này.
  */
-export const GLOBAL_IDENTITY_TABLES = ['users', 'login_sessions'] as const;
+/** Bảng mức nền tảng (chưa/không thuộc tenant): danh tính, quản trị nền tảng, yêu cầu tạo công ty. */
+export const GLOBAL_IDENTITY_TABLES = ['users', 'login_sessions', 'platform_admins', 'tenant_requests'] as const;
 
 /** Mỗi phần tử là một migration; chỉ thêm vào cuối, không sửa migration đã chạy. */
 const MIGRATIONS: string[] = [
@@ -244,6 +245,27 @@ const MIGRATIONS: string[] = [
     resolved_at TEXT
   );
   CREATE INDEX notifications_t ON notifications(tenant_id, resolved_at, id);
+  `,
+  // 7: công ty tự đăng ký, quản trị nền tảng duyệt.
+  `
+  CREATE TABLE platform_admins (
+    user_id    TEXT PRIMARY KEY REFERENCES users(user_id),
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE tenant_requests (
+    id            TEXT PRIMARY KEY,
+    user_id       TEXT NOT NULL REFERENCES users(user_id),
+    company_name  TEXT NOT NULL,
+    note          TEXT,
+    status        TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'cancelled')),
+    tenant_id     TEXT REFERENCES tenants(tenant_id),
+    decided_by    TEXT REFERENCES users(user_id),
+    decided_at    TEXT,
+    reason        TEXT,
+    created_at    TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX tenant_requests_one_pending ON tenant_requests(user_id) WHERE status = 'pending';
+  CREATE INDEX tenant_requests_status ON tenant_requests(status, created_at);
   `
 ];
 

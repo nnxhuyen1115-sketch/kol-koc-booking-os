@@ -27,11 +27,12 @@ Viết lại agent booking campaign thành **framework đa tenant** (tenant = c�
 5. **Kalodata**: chuẩn hóa dữ liệu, phân trang, phân loại lỗi, key riêng mỗi tenant.
 6. **Research + checkpoint**: chấm điểm có lý do, gộp nhiều nguồn, phản hồi "chưa đạt" đổi lại truy vấn, duyệt danh sách chốt snapshot.
 7. **Kênh + booking**: Gmail (OAuth), Zalo/TikTok (Chrome thật, người dùng tự đăng nhập), job queue, engine (chạy thử → chạy toàn bộ, fallback kênh, follow-up, phân loại phản hồi), API, worker trong server, trang Campaign Agent mới.
-8. **Tài liệu**: [`docs/framework/them-tenant.md`](docs/framework/them-tenant.md), [`docs/framework/them-plugin.md`](docs/framework/them-plugin.md).
+8. **Mọi công ty tự dùng được**: ai đăng nhập Google cũng gửi được yêu cầu tạo công ty; quản trị nền tảng (cấp bằng `framework-admin grant-admin`) duyệt thì công ty được tạo, người gửi thành owner + approver. Quản trị nền tảng không xem được dữ liệu bên trong công ty. Owner tự mời thành viên và nhập khóa API trên tab "Công ty".
+9. **Tài liệu**: [`docs/framework/them-tenant.md`](docs/framework/them-tenant.md), [`docs/framework/them-plugin.md`](docs/framework/them-plugin.md).
 
 ### Ngoài phạm vi
 
-Thanh toán, đo hiệu quả sau khi lên bài, hợp đồng, đàm phán (`negotiation.enabled` luôn là false), billing, UI quản trị đa tenant. Data model đã sẵn sàng cho các phần này (`tenants.status`, `companyId`, roles).
+Thanh toán, đo hiệu quả sau khi lên bài, hợp đồng, đàm phán (`negotiation.enabled` luôn là false), billing. (Duyệt công ty đăng ký và tạm khóa công ty đã có trên giao diện.) Data model đã sẵn sàng cho các phần còn lại (`tenants.status`, `companyId`, roles).
 
 ## Chưa kiểm chứng / rủi ro
 
@@ -43,7 +44,7 @@ Thanh toán, đo hiệu quả sau khi lên bài, hợp đồng, đàm phán (`ne
 
 ## Test đã chạy
 
-- `npm test`: **126/126 pass** (73 test framework bên dưới + 53 test sẵn có của dự án).
+- `npm test`: **127/127 pass** (74 test framework bên dưới + 53 test sẵn có của dự án).
 - `npm run lint` (`tsc --noEmit`): sạch.
 - `vite build`: thành công.
 - Chạy tay trên trình duyệt (server riêng, DB trong bộ nhớ, plugin giả lập): đăng nhập → tạo đề xuất → approver duyệt → brief (báo lỗi theo từng câu) → research 59 ứng viên → duyệt danh sách → chạy một lượt → gửi đúng 3 người (`trialSize` = 3).
@@ -129,17 +130,18 @@ Thanh toán, đo hiệu quả sau khi lên bài, hợp đồng, đàm phán (`ne
 - [x] Gmail: quyền bị thu hồi → SessionExpiredError (engine dừng tài khoản, không thử vượt)
 - [x] Zalo/TikTok: mỗi (tenant, tài khoản) một trình duyệt + phiên riêng; chưa đăng nhập → SessionExpiredError, không mở trình duyệt
 
-**`framework.routes.test.ts`** — HTTP API, đăng nhập Google (11)
+**`framework.routes.test.ts`** — HTTP API, đăng nhập Google, đăng ký công ty (12)
 - [x] HTTP: chưa đăng nhập → 401; người ngoài tenant → 404 (không lộ tenant tồn tại)
 - [x] HTTP: chỉ owner sửa config/thành viên; viewer & approver bị 403; config sai → 400 kèm lỗi
 - [x] HTTP: audit chỉ owner/approver đọc, chỉ chứa sự kiện của tenant mình
 - [x] HTTP: mutation không phải JSON bị từ chối (chống CSRF qua form)
-- [x] đăng nhập Google: người được mời vào được; chưa mời, sai aud, email chưa xác minh, state lạ đều bị từ chối
+- [x] đăng nhập Google: người được mời vào được; người lạ vào được nhưng không thấy công ty nào; sai aud, email chưa xác minh, state lạ bị từ chối
 - [x] phiên đăng nhập hết hạn thì bị xóa
 - [x] HTTP: config trỏ tới plugin chưa cài bị từ chối 409; secret chỉ owner ghi và không bao giờ đọc ra giá trị
 - [x] HTTP: luồng campaign → duyệt (chỉ approver) → brief, lỗi brief trả theo câu hỏi
 - [x] HTTP: booking — không duyệt thì không gửi; approver duyệt → tick → worker gửi; viewer không điều khiển được; tenant khác không thấy
 - [x] HTTP: kênh — chỉ owner đăng nhập/mở lại; mở lại khi phiên còn hỏng bị từ chối; thông báo chỉ của tenant mình
 - [x] HTTP: OAuth kênh — state gắn với (tenant, người bắt đầu), dùng một lần; người khác cầm state không gắn được tài khoản
+- [x] đăng ký công ty: người mới gửi yêu cầu → chỉ quản trị nền tảng duyệt → thành owner+approver của công ty mới; công ty cũ không bị ảnh hưởng
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

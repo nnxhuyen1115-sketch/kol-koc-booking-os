@@ -7,6 +7,7 @@ import { createFrameworkRuntime } from '../../../server/framework/bootstrap';
 import { registerFrameworkRoutes } from '../../../server/framework/routes';
 import { openFrameworkDb } from '../../framework/storage/db';
 import { createWorker } from '../../framework/app/worker';
+import { createOnboardingStore, slugify } from '../../framework/storage/onboardingStore';
 import { channelRepo } from '../../framework/storage/channelStore';
 import { createPlatformStore, tenantScope } from '../../framework/storage/tenantStore';
 
@@ -117,7 +118,7 @@ test('HTTP: mutation không phải JSON bị từ chối (chống CSRF qua form)
   }
 });
 
-test('đăng nhập Google: người được mời vào được; chưa mời, sai aud, email chưa xác minh, state lạ đều bị từ chối', async () => {
+test('đăng nhập Google: người được mời vào được; người lạ vào được nhưng không thấy công ty nào; sai aud, email chưa xác minh, state lạ bị từ chối', async () => {
   let claims: Record<string, unknown> = {};
   const fakeFetch = (async () => new Response(JSON.stringify({ id_token: idToken(claims) }), { status: 200 })) as typeof fetch;
   const s = await start(fakeFetch);
@@ -134,7 +135,11 @@ test('đăng nhập Google: người được mời vào được; chưa mời, 
     assert.equal(s.auth.resolveSession(ok.token), null);
 
     claims = { ...base, email: 'stranger@x.test' };
-    await assert.rejects(s.auth.finishLogin('code', stateOf()), { code: 'not_invited' });
+    const stranger = await s.auth.finishLogin('code', stateOf());
+    const me = await (await fetch(`${s.base}/api/fw/me`, { headers: { cookie: `${SESSION_COOKIE}=${stranger.token}` } })).json();
+    assert.deepEqual(me.tenants, []);
+    assert.equal(me.isPlatformAdmin, false);
+    assert.equal((await fetch(`${s.base}/api/fw/tenants/acme/config`, { headers: { cookie: `${SESSION_COOKIE}=${stranger.token}` } })).status, 404);
     claims = { ...base, aud: 'other-client', email: 'owner@acme.test' };
     await assert.rejects(s.auth.finishLogin('code', stateOf()), { code: 'bad_id_token' });
     claims = { ...base, email_verified: false, email: 'owner@acme.test' };
@@ -309,6 +314,57 @@ test('HTTP: OAuth kênh — state gắn với (tenant, người bắt đầu), d
     const r = await s.call('owner', 'GET', `/cb?state=${new URL(u2).searchParams.get('state')}&code=abc`);
     assert.equal(r.status, 302);
     assert.deepEqual(completed, [{ tenantId: 'acme', code: 'abc' }]);
+  } finally {
+    await s.close();
+  }
+});
+
+test('đăng ký công ty: người mới gửi yêu cầu → chỉ quản trị nền tảng duyệt → thành owner+approver của công ty mới; công ty cũ không bị ảnh hưởng', async () => {
+  const s = await start();
+  const platformAdmin = createOnboardingStore(s.db).grantAdmin('admin@platform.test');
+  const newbie = createPlatformStore(s.db).upsertUser('boss@newco.test');
+  const cookie = (userId: string) => `${SESSION_COOKIE}=${s.auth.createSession(userId).token}`;
+  const req = (userId: string, method: string, url: string, body?: unknown) =>
+    fetch(s.base + url, { method, headers: { cookie: cookie(userId), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  try {
+    assert.equal(slugify('Công ty Đông Á!'), 'cong-ty-dong-a');
+    assert.equal((await req(newbie.userId, 'POST', '/api/fw/tenant-requests', { companyName: 'x' })).status, 409, 'tên quá ngắn');
+    const r = await (await req(newbie.userId, 'POST', '/api/fw/tenant-requests', { companyName: 'Công ty Đông Á', note: 'bán balo' })).json();
+    assert.equal(r.status, 'pending');
+    assert.equal((await req(newbie.userId, 'POST', '/api/fw/tenant-requests', { companyName: 'Công ty khác' })).status, 409, 'một yêu cầu chờ mỗi người');
+
+    // Người thường và owner tenant khác KHÔNG xem/duyệt được.
+    for (const u of [newbie.userId, s.users.owner.userId]) {
+      assert.equal((await req(u, 'GET', '/api/fw/admin/tenant-requests')).status, 403);
+      assert.equal((await req(u, 'POST', `/api/fw/admin/tenant-requests/${r.id}/approve`, {})).status, 403);
+      assert.equal((await req(u, 'GET', '/api/fw/admin/tenants')).status, 403);
+    }
+    const pending = await (await req(platformAdmin.userId, 'GET', '/api/fw/admin/tenant-requests?status=pending')).json();
+    assert.deepEqual(pending.map((x: { id: string }) => x.id), [r.id]);
+    assert.equal((await req(platformAdmin.userId, 'POST', `/api/fw/admin/tenant-requests/${r.id}/reject`, {})).status, 409, 'từ chối cần lý do');
+    const ok = await (await req(platformAdmin.userId, 'POST', `/api/fw/admin/tenant-requests/${r.id}/approve`, {})).json();
+    assert.equal(ok.tenant.tenantId, 'cong-ty-dong-a');
+    assert.equal((await req(platformAdmin.userId, 'POST', `/api/fw/admin/tenant-requests/${r.id}/approve`, {})).status, 409, 'không duyệt lại');
+
+    const me = await (await req(newbie.userId, 'GET', '/api/fw/me')).json();
+    assert.deepEqual(me.tenants.map((t: { tenantId: string; roles: string[] }) => [t.tenantId, t.roles.sort().join(',')]), [['cong-ty-dong-a', 'approver,owner']]);
+    // Công ty mới dùng được ngay (config mặc định), không thấy dữ liệu công ty cũ.
+    assert.equal((await req(newbie.userId, 'GET', '/api/fw/tenants/cong-ty-dong-a/config')).status, 200);
+    assert.equal((await req(newbie.userId, 'GET', '/api/fw/tenants/acme/campaigns')).status, 404);
+    // Quản trị nền tảng không phải thành viên → không đọc được dữ liệu bên trong công ty.
+    assert.equal((await req(platformAdmin.userId, 'GET', '/api/fw/tenants/cong-ty-dong-a/campaigns')).status, 404);
+
+    // Tạm khóa: công ty biến khỏi /me của thành viên; mở lại thì quay lại.
+    assert.equal((await req(platformAdmin.userId, 'POST', '/api/fw/admin/tenants/cong-ty-dong-a/status', { status: 'suspended' })).status, 200);
+    assert.deepEqual((await (await req(newbie.userId, 'GET', '/api/fw/me')).json()).tenants, []);
+    await req(platformAdmin.userId, 'POST', '/api/fw/admin/tenants/cong-ty-dong-a/status', { status: 'active' });
+    const list = await (await req(platformAdmin.userId, 'GET', '/api/fw/admin/tenants')).json();
+    assert.equal(list.find((t: { tenantId: string }) => t.tenantId === 'cong-ty-dong-a').members, 1);
+
+    // Tên trùng → mã công ty tự thêm hậu tố.
+    const other = createPlatformStore(s.db).upsertUser('x@dong-a2.test');
+    const r2 = await (await req(other.userId, 'POST', '/api/fw/tenant-requests', { companyName: 'Công ty Đông Á' })).json();
+    assert.equal((await (await req(platformAdmin.userId, 'POST', `/api/fw/admin/tenant-requests/${r2.id}/approve`, {})).json()).tenant.tenantId, 'cong-ty-dong-a-2');
   } finally {
     await s.close();
   }

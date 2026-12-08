@@ -5,12 +5,15 @@
  *   npx tsx scripts/framework-admin.ts add-member <tenantId> <email> <roles: owner,approver,viewer>
  *   npx tsx scripts/framework-admin.ts list
  *   npx tsx scripts/framework-admin.ts suspend|activate <tenantId>
+ *   npx tsx scripts/framework-admin.ts grant-admin|revoke-admin <email>   (quản trị nền tảng: duyệt công ty đăng ký)
+ *   npx tsx scripts/framework-admin.ts admins
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { isRole } from '../src/framework/core/tenancy/roles';
 import { openFrameworkDb } from '../src/framework/storage/db';
 import { createPlatformStore, tenantScope } from '../src/framework/storage/tenantStore';
+import { createOnboardingStore } from '../src/framework/storage/onboardingStore';
 
 const dbPath = process.env.FRAMEWORK_DB_PATH || path.join(process.cwd(), '.data', 'agent.db');
 fs.mkdirSync(path.dirname(dbPath), { recursive: true, mode: 0o700 });
@@ -58,6 +61,20 @@ switch (cmd) {
     console.log(`Tenant ${tenantId}: ${cmd === 'suspend' ? 'đã tạm khóa' : 'đã mở lại'}.`);
     break;
   }
+  case 'grant-admin':
+  case 'revoke-admin': {
+    const [email] = args;
+    if (!email) fail(`Cách dùng: ${cmd} <email>`);
+    const ob = createOnboardingStore(db);
+    if (cmd === 'grant-admin') ob.grantAdmin(email);
+    else ob.revokeAdmin(email);
+    console.log(cmd === 'grant-admin' ? 'Đã cấp quyền quản trị nền tảng.' : 'Đã gỡ quyền quản trị nền tảng.');
+    break;
+  }
+  case 'admins': {
+    console.log(`${createOnboardingStore(db).listAdmins().length} quản trị nền tảng.`);
+    break;
+  }
   default:
-    fail('Lệnh: create-tenant | add-member | list | suspend | activate');
+    fail('Lệnh: create-tenant | add-member | list | suspend | activate | grant-admin | revoke-admin | admins');
 }
