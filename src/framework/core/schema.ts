@@ -43,7 +43,10 @@ export interface Creator {
   fetchedAt: string;
 }
 
+/** pending → contacted → replied → confirmed. Drop: no_response, over_budget; declined = từ chối thẳng. */
 export type CandidateStatus = 'pending' | 'contacted' | 'replied' | 'confirmed' | 'no_response' | 'over_budget' | 'declined';
+
+export type DropReason = 'no_response' | 'over_budget' | 'declined';
 
 export interface Candidate {
   id: string;
@@ -55,9 +58,15 @@ export interface Candidate {
   reasons: string[];
   approved: boolean;
   status: CandidateStatus;
+  dropReason: DropReason | null;
   contactChannel: ChannelId | null;
   quotedPriceVnd: number | null;
+  followUpCount: number;
+  lastContactedAt: string | null;
+  lastReply: string | null;
+  lastReplyId: string | null;
   needsHuman: boolean;
+  updatedAt: string;
 }
 
 export interface Recipient {

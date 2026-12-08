@@ -79,6 +79,91 @@ const MIGRATIONS: string[] = [
     updated_at  TEXT NOT NULL,
     PRIMARY KEY (tenant_id, channel, account_id)
   );
+  `,
+  // Dữ liệu campaign. Khóa ngoại kép (tenant_id, campaign_id) bảo đảm ở mức DB rằng ứng viên/lượt gửi
+  // không thể trỏ sang campaign của tenant khác.
+  `
+  CREATE TABLE campaigns (
+    tenant_id   TEXT NOT NULL REFERENCES tenants(tenant_id),
+    campaign_id TEXT NOT NULL,
+    name        TEXT NOT NULL,
+    campaign_type TEXT NOT NULL,
+    status      TEXT NOT NULL,
+    data        TEXT NOT NULL,
+    version     INTEGER NOT NULL,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, campaign_id)
+  );
+  CREATE INDEX campaigns_status ON campaigns(tenant_id, status);
+  CREATE TABLE campaign_events (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    tenant_id     TEXT NOT NULL,
+    campaign_id   TEXT NOT NULL,
+    from_status   TEXT,
+    to_status     TEXT NOT NULL,
+    actor_user_id TEXT,
+    note          TEXT,
+    at            TEXT NOT NULL,
+    FOREIGN KEY (tenant_id, campaign_id) REFERENCES campaigns(tenant_id, campaign_id)
+  );
+  CREATE INDEX campaign_events_c ON campaign_events(tenant_id, campaign_id, id);
+  CREATE TABLE briefs (
+    tenant_id   TEXT NOT NULL,
+    campaign_id TEXT NOT NULL,
+    data        TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, campaign_id),
+    FOREIGN KEY (tenant_id, campaign_id) REFERENCES campaigns(tenant_id, campaign_id)
+  );
+  CREATE TABLE research_rounds (
+    tenant_id   TEXT NOT NULL,
+    round_id    TEXT NOT NULL,
+    campaign_id TEXT NOT NULL,
+    round_no    INTEGER NOT NULL,
+    status      TEXT NOT NULL,
+    data        TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, round_id),
+    UNIQUE (tenant_id, campaign_id, round_no),
+    FOREIGN KEY (tenant_id, campaign_id) REFERENCES campaigns(tenant_id, campaign_id)
+  );
+  CREATE TABLE candidates (
+    tenant_id    TEXT NOT NULL,
+    candidate_id TEXT NOT NULL,
+    campaign_id  TEXT NOT NULL,
+    round_no     INTEGER NOT NULL,
+    external_key TEXT NOT NULL,
+    status       TEXT NOT NULL,
+    approved     INTEGER NOT NULL DEFAULT 0,
+    score        REAL NOT NULL,
+    data         TEXT NOT NULL,
+    updated_at   TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, candidate_id),
+    UNIQUE (tenant_id, campaign_id, external_key),
+    FOREIGN KEY (tenant_id, campaign_id) REFERENCES campaigns(tenant_id, campaign_id)
+  );
+  CREATE INDEX candidates_status ON candidates(tenant_id, status);
+  CREATE TABLE booking_attempts (
+    tenant_id       TEXT NOT NULL,
+    attempt_id      TEXT NOT NULL,
+    campaign_id     TEXT NOT NULL,
+    candidate_id    TEXT NOT NULL,
+    channel         TEXT NOT NULL,
+    account_id      TEXT NOT NULL,
+    sequence        INTEGER NOT NULL,
+    status          TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL,
+    data            TEXT NOT NULL,
+    sent_at         TEXT,
+    created_at      TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, attempt_id),
+    UNIQUE (tenant_id, idempotency_key),
+    FOREIGN KEY (tenant_id, campaign_id) REFERENCES campaigns(tenant_id, campaign_id),
+    FOREIGN KEY (tenant_id, candidate_id) REFERENCES candidates(tenant_id, candidate_id)
+  );
+  CREATE INDEX attempts_rate ON booking_attempts(tenant_id, channel, sent_at);
+  CREATE INDEX attempts_campaign ON booking_attempts(tenant_id, campaign_id);
   `
 ];
 
