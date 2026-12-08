@@ -35,6 +35,8 @@ export interface SendResult {
 export interface Conversation {
   address: string;
   threadId: string | null;
+  /** Tin gần nhất agent đã gửi; adapter trình duyệt dùng để nhận ra tin mới của KOL. */
+  lastOutbound?: string;
 }
 
 export interface InboundReply {
@@ -62,6 +64,14 @@ export class ChannelRestrictedError extends Error {
   }
 }
 
+/** Người nhận không có trên kênh này (vd số chưa đăng ký Zalo): thử kênh khác, không tính là kênh lỗi. */
+export class RecipientUnavailableError extends Error {
+  constructor(public channel: Channel, message: string) {
+    super(message);
+    this.name = 'RecipientUnavailableError';
+  }
+}
+
 const normalizePhone = (raw: string): string | null => {
   let d = raw.replace(/[^\d+]/g, '');
   if (d.startsWith('+84')) d = `0${d.slice(3)}`;
@@ -80,7 +90,7 @@ export const addressFor = (c: Candidate, channel: Channel): string | null => {
 export interface MockChannelOptions {
   session?: SessionStatus;
   /** Lần gửi thứ n (1-based) sẽ ném lỗi tương ứng. */
-  failAt?: Record<number, 'session' | 'restricted' | 'error'>;
+  failAt?: Record<number, 'session' | 'restricted' | 'error' | 'unavailable'>;
   replies?: InboundReply[];
 }
 
@@ -102,6 +112,7 @@ export const createMockChannelAdapter = (channel: Channel, opts: MockChannelOpti
       if (fail === 'session') { session = { ok: false, problem: 'logged_out', message: 'Phiên đăng nhập hết hạn (mock).' }; throw new SessionExpiredError(channel, 'logged_out', 'Phiên đăng nhập hết hạn (mock).'); }
       if (fail === 'restricted') throw new ChannelRestrictedError(channel, 'Tài khoản bị hạn chế gửi tin (mock).');
       if (fail === 'error') throw new Error('Lỗi mạng (mock).');
+      if (fail === 'unavailable') throw new RecipientUnavailableError(channel, 'Không tìm thấy người nhận (mock).');
       if (!session.ok) throw new SessionExpiredError(channel, session.problem, session.message);
       sent.push({ to, message });
       return { externalId: `${channel}-msg-${n}`, threadId: `${channel}-thread-${to.address}` };

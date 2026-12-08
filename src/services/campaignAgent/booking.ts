@@ -1,4 +1,4 @@
-import { addressFor, ChannelRestrictedError, SessionExpiredError, type ChannelAdapter } from './adapters/channel';
+import { addressFor, ChannelRestrictedError, RecipientUnavailableError, SessionExpiredError, type ChannelAdapter } from './adapters/channel';
 import { applyQuote, isFollowUpDue, isNoResponse, markNoResponse } from './dropMath';
 import { checkRateLimit, classifyReply, composeFollowUp, composeInvitation, randomDelayMs } from './messaging';
 import { latestRound, type AgentDeps } from './research';
@@ -113,7 +113,11 @@ export const runBookingTick = async (deps: BookingDeps, campaignId: string): Pro
     if (!usable(ch)) continue;
     const sentOnCh = attempts().filter((a) => a.channel === ch && (a.status === 'sent' || a.status === 'replied'));
     if (!sentOnCh.length) continue;
-    const convs = [...new Map(sentOnCh.map((a) => [a.recipient, { address: a.recipient, threadId: a.threadId }])).values()];
+    // Mỗi người nhận một cuộc trò chuyện; lastOutbound = tin gần nhất agent đã gửi.
+    const convs = [...new Map(
+      [...sentOnCh].sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))
+        .map((a) => [a.recipient, { address: a.recipient, threadId: a.threadId, lastOutbound: a.message }])
+    ).values()];
     let replies;
     try {
       replies = await deps.adapters[ch]!.readReplies(state.lastRepliesCheckedAt[ch] ?? null, convs);
@@ -126,7 +130,7 @@ export const runBookingTick = async (deps: BookingDeps, campaignId: string): Pro
     for (const r of replies) {
       const att = sentOnCh.find((a) => (r.threadId && a.threadId === r.threadId) || a.recipient === r.address);
       const cand = att && candidates.find((c) => c.id === att.candidateId);
-      if (!att || !cand || FINAL.has(cand.status)) continue;
+      if (!att || !cand || FINAL.has(cand.status) || cand.lastReply === r.text) continue;
       report.replies++;
       store.saveAttempt({ ...att, status: 'replied', repliedAt: r.receivedAt });
       const { intent, price } = classifyReply(r.text);
@@ -170,6 +174,7 @@ export const runBookingTick = async (deps: BookingDeps, campaignId: string): Pro
     } catch (e: any) {
       store.saveAttempt({ ...attempt, status: 'failed', error: String(e?.message ?? e) });
       report.failed++;
+      if (e instanceof RecipientUnavailableError) return 'failed'; // không tính lỗi kênh, để fallback
       if (e instanceof SessionExpiredError) block(ch, 'session', e.message);
       else if (e instanceof ChannelRestrictedError) block(ch, 'restricted', e.message);
       else {

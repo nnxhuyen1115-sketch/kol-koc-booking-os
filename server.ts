@@ -91,7 +91,7 @@ async function startServer() {
   const PORT = Number(process.env.PORT || 3000);
 
   app.use(express.json());
-  registerCampaignAgentRoutes(app, path.join(__dirname, '.data'));
+  registerCampaignAgentRoutes(app, process.env.CAMPAIGN_AGENT_DATA_DIR || path.join(__dirname, '.data'));
 
   // Gmail OAuth: credentials remain server-side. The callback only reports
   // connection status; access tokens are never sent to the browser.

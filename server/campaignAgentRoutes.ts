@@ -1,7 +1,14 @@
 import type { Express, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
+import { chromium } from 'playwright-core';
 import { createKalodataApiAdapter, AdapterError } from '../src/services/campaignAgent/adapters/kalodata';
+import { approveFullRun, clearChannelBlock, initialBookingState, runBookingTick, type TickReport } from '../src/services/campaignAgent/booking';
+import { computeDropStats } from '../src/services/campaignAgent/dropMath';
+import type { Channel } from '../src/services/campaignAgent/types';
+import { createBrowserChannelAdapter, createLoginManager } from './adapters/browserChannels';
+import { createGmailAdapter } from './adapters/gmailAdapter';
+import { createSessionVault, parseSessionKey } from './adapters/sessionVault';
 import { generateBriefQuestions, parseBriefAnswers } from '../src/services/campaignAgent/brief';
 import { resolveConfig } from '../src/services/campaignAgent/config';
 import { runResearchRound } from '../src/services/campaignAgent/research';
@@ -57,6 +64,44 @@ export const registerCampaignAgentRoutes = (app: Express, dataDir: string) => {
     }
   };
 
+  // ---- Kênh liên hệ ----
+  const vault = createSessionVault(path.join(dataDir, 'sessions'), parseSessionKey(process.env.CAMPAIGN_AGENT_SESSION_KEY));
+  const launch = () => chromium.launch({ channel: 'chrome', headless: process.env.CAMPAIGN_AGENT_HEADLESS === '1' });
+  const login = createLoginManager({ vault, launch });
+  const gmailTokenFile = path.join(dataDir, 'gmail-oauth.json');
+  const gmail = () => createGmailAdapter({
+    readToken: () => { try { return JSON.parse(fs.readFileSync(gmailTokenFile, 'utf8')); } catch { return null; } },
+    clientId: process.env.GOOGLE_CLIENT_ID?.trim(),
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET?.trim(),
+    fetch: fetch as any
+  });
+  const browserChannel = (ch: 'zalo' | 'tiktok') => (ch === 'zalo' || ch === 'tiktok') ? ch : (() => { throw new Error('Kênh không hỗ trợ đăng nhập trình duyệt.'); })();
+
+  // ---- Chạy booking nền: một lượt / campaign tại một thời điểm ----
+  const running = new Set<string>();
+  const lastTick = new Map<string, { at: string; report?: TickReport; error?: string }>();
+  const startTick = (id: string) => {
+    if (running.has(id)) return false;
+    running.add(id);
+    const zalo = createBrowserChannelAdapter('zalo', { vault, launch });
+    const tiktok = createBrowserChannelAdapter('tiktok', { vault, launch });
+    runBookingTick({ ...deps, adapters: { zalo, tiktok, gmail: gmail() }, sender: process.env.CAMPAIGN_AGENT_SENDER_NAME?.trim() || undefined }, id)
+      .then((report) => lastTick.set(id, { at: new Date().toISOString(), report }))
+      .catch((e) => {
+        lastTick.set(id, { at: new Date().toISOString(), error: e?.message ?? String(e) });
+        console.error('[campaign-agent] booking tick', e?.message ?? e);
+      })
+      .finally(async () => {
+        await Promise.allSettled([zalo.close(), tiktok.close()]);
+        running.delete(id);
+      });
+    return true;
+  };
+  const autoMinutes = Number(process.env.CAMPAIGN_AGENT_AUTO_INTERVAL_MIN || 15);
+  setInterval(() => {
+    for (const c of store.listCampaigns()) if (c.status === 'BOOKING' && c.booking?.autoRun) startTick(c.id);
+  }, Math.max(5, autoMinutes) * 60_000).unref();
+
   const view = (id: string) => {
     const campaign = store.getCampaign(id);
     if (!campaign) throw new Error('Không tìm thấy campaign.');
@@ -65,9 +110,50 @@ export const registerCampaignAgentRoutes = (app: Express, dataDir: string) => {
       brief: store.getBrief(id),
       rounds: store.listRounds(id),
       candidates: currentCandidates(deps, id),
-      config: { maxResearchRounds: config.maxResearchRounds }
+      attempts: store.listAttempts(id).map(({ message, ...a }) => a),
+      dropStats: computeDropStats(currentCandidates(deps, id).filter((c) => c.approved)),
+      running: running.has(id),
+      lastTick: lastTick.get(id) ?? null,
+      config: { maxResearchRounds: config.maxResearchRounds, trialSize: config.trialSize, channelPriority: config.channelPriority }
     };
   };
+
+  app.get('/api/campaign-agent/channels', handle(async () => ({
+    sessionKeyConfigured: vault.configured,
+    zalo: { hasSession: vault.has('zalo') },
+    tiktok: { hasSession: vault.has('tiktok') },
+    gmail: await gmail().checkSession()
+  })));
+  app.post('/api/campaign-agent/channels/:ch/login/start', handle(async (req) => {
+    await login.start(browserChannel(req.params.ch as any));
+    return { started: true };
+  }));
+  app.post('/api/campaign-agent/channels/:ch/login/finish', handle(async (req) => login.finish(browserChannel(req.params.ch as any))));
+  app.post('/api/campaign-agent/channels/:ch/login/cancel', handle(async (req) => {
+    await login.cancel(browserChannel(req.params.ch as any));
+    return { cancelled: true };
+  }));
+
+  app.post('/api/campaign-agent/campaigns/:id/booking/tick', handle((req) => {
+    const c = store.getCampaign(req.params.id);
+    if (c?.status !== 'BOOKING') throw new Error('Danh sách chưa được duyệt, không gửi tin.');
+    startTick(req.params.id);
+    return view(req.params.id);
+  }));
+  app.post('/api/campaign-agent/campaigns/:id/booking/full-run', handle((req) => {
+    approveFullRun(deps, req.params.id);
+    return view(req.params.id);
+  }));
+  app.post('/api/campaign-agent/campaigns/:id/booking/auto', handle((req) => {
+    const c = store.getCampaign(req.params.id);
+    if (c?.status !== 'BOOKING') throw new Error('Campaign không ở bước booking.');
+    store.saveCampaign({ ...c, booking: { ...(c.booking ?? initialBookingState()), autoRun: Boolean(req.body?.enabled) } });
+    return view(req.params.id);
+  }));
+  app.post('/api/campaign-agent/campaigns/:id/booking/channels/:ch/clear', handle((req) => {
+    clearChannelBlock(deps, req.params.id, req.params.ch as Channel);
+    return view(req.params.id);
+  }));
 
   app.get('/api/campaign-agent/suggestions', handle(() => {
     const existing = new Set(store.listCampaigns().map((c) => c.name));

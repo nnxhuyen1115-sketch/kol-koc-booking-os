@@ -51,6 +51,8 @@ export interface BookingState {
   /** trial: chỉ gửi cho N người đầu; full: user đã cho chạy cả danh sách. */
   mode: 'trial' | 'full';
   fullRunApprovedAt: string | null;
+  /** Server tự chạy lượt gửi định kỳ (mặc định tắt). */
+  autoRun?: boolean;
   /** Kênh bị dừng; kênh 'session' chỉ mở lại khi user đăng nhập lại. */
   channelBlocks: Partial<Record<Channel, { kind: ChannelBlockKind; reason: string; at: string }>>;
   consecutiveErrors: Partial<Record<Channel, number>>;

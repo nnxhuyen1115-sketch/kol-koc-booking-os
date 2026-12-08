@@ -3,14 +3,19 @@ import { Bot, Check, ChevronRight, Loader2, Pencil, RefreshCw, Search, ThumbsDow
 import type { BriefQuestion } from '../services/campaignAgent/brief';
 import { queryCandidates, type CandidateSortKey } from '../services/campaignAgent/review';
 import type { CampaignSuggestion } from '../services/campaignAgent/suggest';
-import type { Campaign, CampaignBrief, Candidate, CampaignStatus, ResearchRound } from '../services/campaignAgent/types';
+import type { DropStats } from '../services/campaignAgent/dropMath';
+import type { BookingAttempt, Campaign, CampaignBrief, Candidate, CampaignStatus, Channel, ResearchRound } from '../services/campaignAgent/types';
 
 interface CampaignView {
   campaign: Campaign;
   brief: CampaignBrief | null;
   rounds: ResearchRound[];
   candidates: Candidate[];
-  config: { maxResearchRounds: number };
+  attempts: Array<Omit<BookingAttempt, 'message'>>;
+  dropStats: DropStats;
+  running: boolean;
+  lastTick: { at: string; report?: Record<string, unknown>; error?: string } | null;
+  config: { maxResearchRounds: number; trialSize: number; channelPriority: Channel[] };
 }
 
 interface Props {
@@ -200,11 +205,7 @@ const CampaignPanel: React.FC<{ view: CampaignView; busy: string | null; run: Ru
         </div>
       )}
       {campaign.status === 'LIST_REVIEW' && <ReviewStep view={view} busy={busy} run={run} />}
-      {campaign.status === 'BOOKING' && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 text-xs text-slate-600">
-          Đã duyệt <strong>{view.candidates.filter((c) => c.approved).length}</strong> người. Bước gửi lời mời đa kênh (Zalo, Gmail, TikTok) sẽ có ở phần tiếp theo — hiện chưa gửi tin nào.
-        </div>
-      )}
+      {(campaign.status === 'BOOKING' || campaign.status === 'DONE') && <BookingStep view={view} busy={busy} run={run} />}
 
       <details className="bg-white rounded-2xl border border-slate-200 p-4 text-xs">
         <summary className="font-semibold text-slate-700 cursor-pointer">Nhật ký ({campaign.history.length})</summary>
@@ -411,6 +412,167 @@ const ReviewStep: React.FC<{ view: CampaignView; busy: string | null; run: RunFn
           </ul>
         </details>
       )}
+    </div>
+  );
+};
+
+interface ChannelInfo {
+  sessionKeyConfigured: boolean;
+  zalo: { hasSession: boolean };
+  tiktok: { hasSession: boolean };
+  gmail: { ok: boolean; message?: string };
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  pending: 'Chờ gửi', contacted: 'Đã liên hệ', replied: 'Đã trả lời', confirmed: 'Confirmed',
+  no_response: 'Drop · không phản hồi', over_budget: 'Drop · vượt ngân sách', declined: 'Từ chối'
+};
+const STATUS_COLOR: Record<string, string> = {
+  pending: 'bg-slate-100 text-slate-600', contacted: 'bg-blue-50 text-blue-700', replied: 'bg-amber-50 text-amber-700',
+  confirmed: 'bg-emerald-100 text-emerald-700', no_response: 'bg-rose-50 text-rose-700', over_budget: 'bg-rose-50 text-rose-700', declined: 'bg-slate-200 text-slate-600'
+};
+
+const BookingStep: React.FC<{ view: CampaignView; busy: string | null; run: RunFn }> = ({ view, busy, run }) => {
+  const { campaign } = view;
+  const id = campaign.id;
+  const booking = campaign.booking;
+  const [channels, setChannels] = useState<ChannelInfo | null>(null);
+  const [loggingIn, setLoggingIn] = useState<'zalo' | 'tiktok' | null>(null);
+  const refreshChannels = useCallback(() => call<ChannelInfo>(`${API}/channels`).then(setChannels).catch(() => setChannels(null)), []);
+  useEffect(() => { refreshChannels(); }, [refreshChannels]);
+
+  // Lượt gửi chạy nền trên server: tự cập nhật khi đang chạy.
+  useEffect(() => {
+    if (!view.running) return;
+    const t = setInterval(() => { run('poll', () => call(`${API}/campaigns/${id}`)).catch(() => undefined); }, 5000);
+    return () => clearInterval(t);
+  }, [view.running, id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const approved = view.candidates.filter((c) => c.approved);
+  const invited = approved.filter((c) => c.status !== 'pending').length;
+  const mode = booking?.mode ?? 'trial';
+  const isDone = campaign.status === 'DONE';
+  const post = (path: string, body?: unknown) => () => call<CampaignView>(`${API}/campaigns/${id}${path}`, { method: 'POST', body: body ? JSON.stringify(body) : undefined });
+  const loginAction = async (ch: 'zalo' | 'tiktok', step: 'start' | 'finish' | 'cancel') => {
+    try {
+      const res = await call<{ ok?: boolean; message?: string }>(`${API}/channels/${ch}/login/${step}`, { method: 'POST' });
+      if (step === 'start') setLoggingIn(ch);
+      else {
+        if (step === 'finish' && res.ok === false) throw new Error(res.message || 'Chưa nhận ra trạng thái đăng nhập.');
+        setLoggingIn(null);
+      }
+      refreshChannels();
+    } catch (e: any) {
+      run('login', async () => { throw e; }).catch(() => undefined);
+    }
+  };
+
+  const chip = (ch: Channel) => {
+    const blockedInfo = booking?.channelBlocks?.[ch];
+    const ready = ch === 'gmail' ? channels?.gmail.ok : ch === 'zalo' ? channels?.zalo.hasSession : channels?.tiktok.hasSession;
+    return (
+      <div key={ch} className="rounded-xl border border-slate-200 p-2.5 text-xs space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-semibold capitalize">{ch}</span>
+          <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${blockedInfo ? 'bg-rose-100 text-rose-700' : ready ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+            {blockedInfo ? 'Đang dừng' : ready ? 'Sẵn sàng' : 'Chưa kết nối'}
+          </span>
+        </div>
+        {blockedInfo && <p className="text-[11px] text-rose-700">{blockedInfo.reason}</p>}
+        <div className="flex flex-wrap gap-1.5">
+          {ch !== 'gmail' && loggingIn !== ch && (
+            <button className={secondary} disabled={!channels?.sessionKeyConfigured} onClick={() => loginAction(ch, 'start')}>Đăng nhập</button>
+          )}
+          {ch !== 'gmail' && loggingIn === ch && (
+            <>
+              <button className={primary} onClick={() => loginAction(ch, 'finish')}>Đã đăng nhập xong</button>
+              <button className={secondary} onClick={() => loginAction(ch, 'cancel')}>Hủy</button>
+            </>
+          )}
+          {ch === 'gmail' && !ready && <a className={secondary} href="/api/auth/google">Kết nối Gmail</a>}
+          {blockedInfo && !isDone && <button className={secondary} disabled={!!busy} onClick={() => run('clear', post(`/booking/channels/${ch}/clear`)).catch(() => undefined)}>Mở lại kênh</button>}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <p className="text-slate-600">
+            {isDone ? <strong>Campaign đã kết thúc.</strong> : mode === 'trial'
+              ? <><strong>Chạy thử:</strong> gửi tối đa {view.config.trialSize} người đầu ({Math.min(invited, view.config.trialSize)}/{view.config.trialSize} đã liên hệ).</>
+              : <><strong>Chạy cả danh sách</strong> · {invited}/{approved.length} đã liên hệ.</>}
+            {view.running && <span className="ml-2 inline-flex items-center gap-1 text-blue-700"><Loader2 className="w-3 h-3 animate-spin" /> Đang gửi…</span>}
+          </p>
+          {!isDone && (
+            <div className="flex flex-wrap gap-2">
+              {mode === 'trial' && invited > 0 && (
+                <button className={secondary} disabled={!!busy || view.running} onClick={() => { if (window.confirm(`Cho agent gửi lời mời cho toàn bộ ${approved.length} người đã duyệt?`)) run('full', post('/booking/full-run')).catch(() => undefined); }}>
+                  Chạy cả danh sách
+                </button>
+              )}
+              <label className="inline-flex items-center gap-1.5 text-slate-600">
+                <input type="checkbox" checked={Boolean(booking?.autoRun)} disabled={!!busy} onChange={(e) => run('auto', post('/booking/auto', { enabled: e.target.checked })).catch(() => undefined)} />
+                Tự chạy định kỳ
+              </label>
+              <button className={primary} disabled={!!busy || view.running} onClick={() => run('tick', post('/booking/tick')).catch(() => undefined)}>
+                <RefreshCw className="w-3.5 h-3.5" /> Chạy lượt gửi
+              </button>
+            </div>
+          )}
+        </div>
+        {!channels?.sessionKeyConfigured && channels && (
+          <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2">
+            Chưa cấu hình CAMPAIGN_AGENT_SESSION_KEY trên server nên chưa lưu được phiên Zalo/TikTok.
+          </p>
+        )}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">{view.config.channelPriority.map(chip)}</div>
+        {view.lastTick?.error && <p className="text-[11px] text-rose-700">Lượt gần nhất lỗi: {view.lastTick.error}</p>}
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+        <Stat label="Confirmed" value={view.dropStats.confirmed} />
+        <Stat label="Drop · không phản hồi" value={view.dropStats.byReason.no_response} />
+        <Stat label="Drop · vượt ngân sách" value={view.dropStats.byReason.over_budget} />
+        <Stat label="Từ chối" value={view.dropStats.byReason.declined} />
+        <Stat label="Drop thực tế" value={view.dropStats.dropRate == null ? '—' : pct(view.dropStats.dropRate)} />
+      </div>
+
+      {!!booking?.alerts?.length && (
+        <details open className="bg-white rounded-2xl border border-amber-200 p-4 text-xs">
+          <summary className="font-semibold text-amber-800 cursor-pointer">Cảnh báo ({booking.alerts.length})</summary>
+          <ul className="mt-2 space-y-1">
+            {[...booking.alerts].reverse().slice(0, 20).map((a, i) => (
+              <li key={i} className={a.level === 'error' ? 'text-rose-700' : 'text-slate-600'}><span className="font-mono">{a.at.slice(5, 16).replace('T', ' ')}</span> · {a.message}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 overflow-x-auto">
+        <table className="w-full min-w-[640px] text-xs text-left">
+          <thead className="text-[10px] uppercase text-slate-400 border-b border-slate-100">
+            <tr><th className="p-2">KOL/KOC</th><th className="p-2">Trạng thái</th><th className="p-2">Kênh</th><th className="p-2 text-right">Follow-up</th><th className="p-2 text-right">Báo giá</th><th className="p-2">Phản hồi</th></tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {[...approved].sort((a, b) => b.score - a.score).map((c) => (
+              <tr key={c.id}>
+                <td className="p-2 font-semibold text-slate-900">{c.displayName}</td>
+                <td className="p-2"><span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${STATUS_COLOR[c.status]}`}>{STATUS_LABEL[c.status]}</span></td>
+                <td className="p-2 capitalize">{c.contactChannel ?? '—'}</td>
+                <td className="p-2 text-right">{c.followUpCount}</td>
+                <td className="p-2 text-right">{fmtMoney(c.quotedPrice)}</td>
+                <td className="p-2 max-w-[260px]">
+                  {c.needsHuman && <span className="mr-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800">Cần xử lý</span>}
+                  <span className="text-slate-500 line-clamp-2">{c.lastReply ?? ''}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 };

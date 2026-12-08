@@ -194,3 +194,14 @@ test('phân loại phản hồi và chuẩn hóa địa chỉ', () => {
   assert.equal(addressFor(cand(1, { email: 'sai-email' }), 'gmail'), null);
   assert.equal(addressFor(cand(1), 'tiktok'), 'koc1');
 });
+
+test('người nhận không có trên Zalo → thử Gmail, không tính là Zalo lỗi', async () => {
+  const { deps, gmail, store } = setup({ n: 4, cfg: { trialSize: 10 } });
+  const { createMockChannelAdapter: mk } = await import('../campaignAgent/adapters/channel');
+  const zalo = mk('zalo', { failAt: { 1: 'unavailable', 2: 'unavailable', 3: 'unavailable', 4: 'unavailable' } });
+  deps.adapters.zalo = zalo;
+  const r = await runBookingTick(deps, 'c1');
+  assert.equal(gmail.sent.length, 4);
+  assert.deepEqual(r.blocked, []);
+  assert.equal(store.getCampaign('c1')?.booking?.consecutiveErrors.zalo ?? 0, 0);
+});
