@@ -193,6 +193,57 @@ const MIGRATIONS: string[] = [
     FOREIGN KEY (tenant_id, campaign_id) REFERENCES campaigns(tenant_id, campaign_id)
   );
   CREATE INDEX checkpoint_c ON checkpoint_decisions(tenant_id, campaign_id, checkpoint, at);
+  `,
+  // Job queue + trạng thái tài khoản kênh + thông báo. "lane" = kênh:tài khoản; job trong cùng
+  // (tenant, lane) chạy tuần tự để giữ rate limit và delay; lane bị dừng thì job chờ, không chạy.
+  `
+  CREATE TABLE jobs (
+    tenant_id    TEXT NOT NULL REFERENCES tenants(tenant_id),
+    job_id       TEXT NOT NULL,
+    kind         TEXT NOT NULL,
+    lane         TEXT NOT NULL DEFAULT '',
+    campaign_id  TEXT,
+    payload      TEXT NOT NULL,
+    status       TEXT NOT NULL CHECK (status IN ('queued', 'running', 'done', 'failed', 'cancelled')),
+    attempts     INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL,
+    run_at       TEXT NOT NULL,
+    lease_owner  TEXT,
+    lease_until  TEXT,
+    dedupe_key   TEXT,
+    last_error   TEXT,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, job_id)
+  );
+  CREATE INDEX jobs_ready ON jobs(status, run_at);
+  CREATE INDEX jobs_lane ON jobs(tenant_id, lane, status);
+  CREATE UNIQUE INDEX jobs_dedupe ON jobs(tenant_id, dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('queued', 'running');
+  CREATE TABLE channel_accounts (
+    tenant_id    TEXT NOT NULL REFERENCES tenants(tenant_id),
+    channel      TEXT NOT NULL,
+    account_id   TEXT NOT NULL,
+    label        TEXT,
+    status       TEXT NOT NULL CHECK (status IN ('active', 'paused_session', 'paused_restricted', 'paused_error')),
+    pause_reason TEXT,
+    paused_at    TEXT,
+    next_send_at TEXT,
+    consecutive_errors INTEGER NOT NULL DEFAULT 0,
+    created_at   TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, channel, account_id)
+  );
+  CREATE TABLE notifications (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    tenant_id   TEXT NOT NULL REFERENCES tenants(tenant_id),
+    level       TEXT NOT NULL CHECK (level IN ('info', 'warning', 'error')),
+    kind        TEXT NOT NULL,
+    message     TEXT NOT NULL,
+    channel     TEXT,
+    campaign_id TEXT,
+    created_at  TEXT NOT NULL,
+    resolved_at TEXT
+  );
+  CREATE INDEX notifications_t ON notifications(tenant_id, resolved_at, id);
   `
 ];
 
