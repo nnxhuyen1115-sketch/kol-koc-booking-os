@@ -8,6 +8,9 @@ import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
 import { registerCampaignAgentRoutes } from './server/campaignAgentRoutes';
+import { createFrameworkAuth } from './server/framework/auth';
+import { registerFrameworkRoutes } from './server/framework/routes';
+import { openFrameworkDb } from './src/framework/storage/db';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -93,6 +96,17 @@ async function startServer() {
   app.use(express.json());
   registerCampaignAgentRoutes(app, process.env.CAMPAIGN_AGENT_DATA_DIR || path.join(__dirname, '.data'));
 
+  // Framework đa tenant: SQLite trong .data/ (gitignore), đăng nhập Google, phân quyền kiểm tra ở server.
+  const frameworkDbPath = process.env.FRAMEWORK_DB_PATH || path.join(__dirname, '.data', 'agent.db');
+  fs.mkdirSync(path.dirname(frameworkDbPath), { recursive: true, mode: 0o700 });
+  const frameworkDb = openFrameworkDb(frameworkDbPath);
+  const frameworkAuth = createFrameworkAuth(frameworkDb, {
+    clientId: process.env.GOOGLE_CLIENT_ID?.trim(),
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET?.trim(),
+    redirectUri: process.env.GOOGLE_REDIRECT_URI?.trim()
+  });
+  const { handleLoginCallback } = registerFrameworkRoutes(app, frameworkDb, frameworkAuth, { secureCookies: process.env.NODE_ENV === 'production' });
+
   // Gmail OAuth: credentials remain server-side. The callback only reports
   // connection status; access tokens are never sent to the browser.
   app.get('/api/auth/google', (_req, res) => {
@@ -129,6 +143,8 @@ async function startServer() {
   app.get('/api/auth/google/callback', async (req, res) => {
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     const state = typeof req.query.state === 'string' ? req.query.state : '';
+    // Cùng redirect URI với đăng nhập framework: state đăng nhập thì chuyển sang luồng đăng nhập.
+    if (frameworkAuth.isLoginState(state)) return handleLoginCallback(req, res);
     const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
     const redirectUri = process.env.GOOGLE_REDIRECT_URI?.trim();

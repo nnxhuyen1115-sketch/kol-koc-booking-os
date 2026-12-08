@@ -1,0 +1,155 @@
+import type { Express, NextFunction, Request, Response } from 'express';
+import { assertCan, ForbiddenError, isRole, type Permission, type TenantContext } from '../../src/framework/core/tenancy/roles';
+import type { Db } from '../../src/framework/storage/db';
+import { ConfigValidationError, createPlatformStore, tenantScope, type TenantScope, type User } from '../../src/framework/storage/tenantStore';
+import { LoginError, parseCookies, SESSION_COOKIE, type FrameworkAuth } from './auth';
+
+export interface FrameworkRequest extends Request {
+  fwUser?: User;
+  fwTenant?: TenantContext;
+  fwScope?: TenantScope;
+}
+
+const sessionToken = (req: Request) => parseCookies(req.headers.cookie)[SESSION_COOKIE];
+
+const setSessionCookie = (res: Response, token: string, maxAgeSec: number, secure: boolean) =>
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure ? '; Secure' : ''}`
+  );
+
+const clearSessionCookie = (res: Response) => res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+
+/** Lỗi nghiệp vụ → HTTP; không lộ stack/chi tiết nội bộ. */
+export const sendError = (res: Response, e: unknown) => {
+  if (e instanceof ForbiddenError) return res.status(403).json({ message: e.message });
+  if (e instanceof ConfigValidationError) return res.status(400).json({ message: 'Config không hợp lệ.', errors: e.errors });
+  const message = e instanceof Error ? e.message : 'Lỗi không xác định.';
+  return res.status(400).json({ message });
+};
+
+/**
+ * Middleware: bắt buộc đăng nhập.
+ * Mutation chỉ nhận JSON (form cross-site không gửi được application/json), kết hợp cookie SameSite=Lax để chống CSRF.
+ */
+export const requireUser = (auth: FrameworkAuth) => (req: FrameworkRequest, res: Response, next: NextFunction) => {
+  const user = auth.resolveSession(sessionToken(req));
+  if (!user) return res.status(401).json({ message: 'Bạn cần đăng nhập.' });
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !req.is('application/json')) {
+    return res.status(415).json({ message: 'Yêu cầu phải là JSON.' });
+  }
+  req.fwUser = user;
+  next();
+};
+
+/**
+ * Middleware: xác định tenant từ :tenantId và kiểm tra membership.
+ * Không phải thành viên → 404 (không tiết lộ tenant có tồn tại hay không).
+ */
+export const requireTenant = (db: Db, permission: Permission = 'tenant.read') => (req: FrameworkRequest, res: Response, next: NextFunction) => {
+  const user = req.fwUser;
+  if (!user) return res.status(401).json({ message: 'Bạn cần đăng nhập.' });
+  const scope = tenantScope(db, String(req.params.tenantId || ''));
+  const tenant = scope.getTenant();
+  const member = tenant ? scope.getMembership(user.userId) : null;
+  if (!tenant || !member) return res.status(404).json({ message: 'Không tìm thấy tenant.' });
+  if (tenant.status !== 'active') return res.status(423).json({ message: 'Tenant đang tạm khóa.' });
+  const ctx: TenantContext = { tenantId: tenant.tenantId, userId: user.userId, roles: member.roles };
+  try {
+    assertCan(ctx, permission);
+  } catch (e) {
+    return sendError(res, e);
+  }
+  req.fwTenant = ctx;
+  req.fwScope = scope;
+  next();
+};
+
+export const registerFrameworkRoutes = (app: Express, db: Db, auth: FrameworkAuth, opts: { secureCookies?: boolean } = {}) => {
+  const platform = createPlatformStore(db);
+  const secure = Boolean(opts.secureCookies);
+  const authed = requireUser(auth);
+
+  app.get('/api/fw/auth/login', (_req, res) => {
+    try {
+      res.redirect(auth.loginUrl());
+    } catch (e) {
+      res.status(503).send(e instanceof Error ? e.message : 'Chưa cấu hình đăng nhập.');
+    }
+  });
+
+  /** Callback dùng chung redirect URI với Gmail; server.ts chuyển sang đây khi state là state đăng nhập. */
+  const handleLoginCallback = async (req: Request, res: Response) => {
+    try {
+      const { token, maxAgeSec } = await auth.finishLogin(String(req.query.code ?? ''), String(req.query.state ?? ''));
+      setSessionCookie(res, token, maxAgeSec, secure);
+      res.redirect('/campaign-agent');
+    } catch (e) {
+      const msg = e instanceof LoginError ? e.message : 'Không đăng nhập được.';
+      res.status(e instanceof LoginError && e.code === 'not_invited' ? 403 : 400).send(msg);
+    }
+  };
+  app.get('/api/fw/auth/callback', handleLoginCallback);
+
+  app.post('/api/fw/auth/logout', (req, res) => {
+    auth.logout(sessionToken(req));
+    clearSessionCookie(res);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/fw/me', authed, (req: FrameworkRequest, res) => {
+    const user = req.fwUser!;
+    res.json({ user, tenants: platform.tenantsOfUser(user.userId).map((t) => ({ tenantId: t.tenantId, name: t.name, companyId: t.companyId, roles: t.roles })) });
+  });
+
+  app.get('/api/fw/tenants/:tenantId/config', authed, requireTenant(db, 'tenant.read'), (req: FrameworkRequest, res) => {
+    try {
+      res.json(req.fwScope!.getConfig());
+    } catch (e) {
+      sendError(res, e);
+    }
+  });
+
+  app.put('/api/fw/tenants/:tenantId/config', authed, requireTenant(db, 'tenant.manage'), (req: FrameworkRequest, res) => {
+    try {
+      const { override, expectedVersion } = req.body ?? {};
+      res.json(req.fwScope!.setConfig(override ?? {}, req.fwUser!.userId, typeof expectedVersion === 'number' ? expectedVersion : undefined));
+    } catch (e) {
+      sendError(res, e);
+    }
+  });
+
+  app.get('/api/fw/tenants/:tenantId/members', authed, requireTenant(db, 'tenant.read'), (req: FrameworkRequest, res) => {
+    res.json(req.fwScope!.listMembers());
+  });
+
+  /** Owner mời/sửa thành viên theo email. Người được mời đăng nhập Google bằng đúng email này. */
+  app.put('/api/fw/tenants/:tenantId/members', authed, requireTenant(db, 'tenant.manage'), (req: FrameworkRequest, res) => {
+    try {
+      const email = typeof req.body?.email === 'string' ? req.body.email : '';
+      const roles = Array.isArray(req.body?.roles) ? req.body.roles.filter(isRole) : [];
+      const user = platform.upsertUser(email);
+      req.fwScope!.setMember(user.userId, roles, req.fwUser!.userId);
+      res.json(req.fwScope!.getMembership(user.userId));
+    } catch (e) {
+      sendError(res, e);
+    }
+  });
+
+  app.delete('/api/fw/tenants/:tenantId/members/:userId', authed, requireTenant(db, 'tenant.manage'), (req: FrameworkRequest, res) => {
+    try {
+      req.fwScope!.removeMember(String(req.params.userId), req.fwUser!.userId);
+      res.json({ ok: true });
+    } catch (e) {
+      sendError(res, e);
+    }
+  });
+
+  app.get('/api/fw/tenants/:tenantId/audit', authed, requireTenant(db, 'audit.read'), (req: FrameworkRequest, res) => {
+    const limit = Number(req.query.limit) || undefined;
+    const action = typeof req.query.action === 'string' ? req.query.action : undefined;
+    res.json(req.fwScope!.listAudit({ limit, action }));
+  });
+
+  return { handleLoginCallback };
+};

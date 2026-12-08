@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
+import test from 'node:test';
+import express from 'express';
+import { createFrameworkAuth, SESSION_COOKIE } from '../../../server/framework/auth';
+import { registerFrameworkRoutes } from '../../../server/framework/routes';
+import { openFrameworkDb } from '../../framework/storage/db';
+import { createPlatformStore, tenantScope } from '../../framework/storage/tenantStore';
+
+const CLIENT_ID = 'client-123.apps.googleusercontent.com';
+const idToken = (claims: Record<string, unknown>) =>
+  ['h', Buffer.from(JSON.stringify(claims)).toString('base64url'), 's'].join('.');
+
+const start = async (fakeFetch?: typeof fetch) => {
+  const db = openFrameworkDb(':memory:');
+  const platform = createPlatformStore(db);
+  platform.createTenant({ tenantId: 'acme', name: 'Acme' });
+  platform.createTenant({ tenantId: 'globex', name: 'Globex' });
+  const users = {
+    owner: platform.upsertUser('owner@acme.test'),
+    approver: platform.upsertUser('approver@acme.test'),
+    viewer: platform.upsertUser('viewer@acme.test'),
+    other: platform.upsertUser('owner@globex.test')
+  };
+  tenantScope(db, 'acme').setMember(users.owner.userId, ['owner'], null);
+  tenantScope(db, 'acme').setMember(users.approver.userId, ['approver'], null);
+  tenantScope(db, 'acme').setMember(users.viewer.userId, ['viewer'], null);
+  tenantScope(db, 'globex').setMember(users.other.userId, ['owner'], null);
+  const auth = createFrameworkAuth(db, { clientId: CLIENT_ID, clientSecret: 's', redirectUri: 'http://localhost/cb' }, { fetch: fakeFetch });
+  const app = express();
+  app.use(express.json());
+  registerFrameworkRoutes(app, db, auth);
+  const server = app.listen(0);
+  await new Promise((r) => server.once('listening', r));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const cookieOf = (who: keyof typeof users) => `${SESSION_COOKIE}=${auth.createSession(users[who].userId).token}`;
+  const call = (who: keyof typeof users | null, method: string, url: string, body?: unknown) =>
+    fetch(base + url, {
+      method,
+      redirect: 'manual',
+      headers: { ...(who ? { cookie: cookieOf(who) } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined
+    });
+  return { db, auth, users, call, base, close: () => new Promise((r) => server.close(r)) };
+};
+
+test('HTTP: chưa đăng nhập → 401; người ngoài tenant → 404 (không lộ tenant tồn tại)', async () => {
+  const s = await start();
+  try {
+    assert.equal((await s.call(null, 'GET', '/api/fw/me')).status, 401);
+    assert.equal((await s.call('other', 'GET', '/api/fw/tenants/acme/config')).status, 404);
+    assert.equal((await s.call('other', 'GET', '/api/fw/tenants/khong-co/config')).status, 404);
+    const me = await (await s.call('owner', 'GET', '/api/fw/me')).json();
+    assert.deepEqual(me.tenants.map((t: { tenantId: string }) => t.tenantId), ['acme']);
+  } finally {
+    await s.close();
+  }
+});
+
+test('HTTP: chỉ owner sửa config/thành viên; viewer & approver bị 403; config sai → 400 kèm lỗi', async () => {
+  const s = await start();
+  try {
+    assert.equal((await s.call('viewer', 'PUT', '/api/fw/tenants/acme/config', { override: { trialSize: 3 } })).status, 403);
+    assert.equal((await s.call('approver', 'PUT', '/api/fw/tenants/acme/config', { override: { trialSize: 3 } })).status, 403);
+    const bad = await s.call('owner', 'PUT', '/api/fw/tenants/acme/config', { override: { trialSize: 0 } });
+    assert.equal(bad.status, 400);
+    assert.ok((await bad.json()).errors.some((e: string) => e.startsWith('trialSize')));
+    assert.equal((await s.call('owner', 'PUT', '/api/fw/tenants/acme/config', { override: { trialSize: 3 } })).status, 200);
+    const cfg = await (await s.call('viewer', 'GET', '/api/fw/tenants/acme/config')).json();
+    assert.equal(cfg.config.trialSize, 3);
+    assert.equal((await s.call('viewer', 'PUT', '/api/fw/tenants/acme/members', { email: 'x@acme.test', roles: ['approver'] })).status, 403);
+    assert.equal((await s.call('owner', 'PUT', '/api/fw/tenants/acme/members', { email: 'x@acme.test', roles: ['approver'] })).status, 200);
+    // Owner của globex không sửa được acme.
+    assert.equal((await s.call('other', 'PUT', '/api/fw/tenants/acme/config', { override: { trialSize: 9 } })).status, 404);
+  } finally {
+    await s.close();
+  }
+});
+
+test('HTTP: audit chỉ owner/approver đọc, chỉ chứa sự kiện của tenant mình', async () => {
+  const s = await start();
+  try {
+    await s.call('owner', 'PUT', '/api/fw/tenants/acme/config', { override: { trialSize: 4 } });
+    assert.equal((await s.call('viewer', 'GET', '/api/fw/tenants/acme/audit')).status, 403);
+    const acme = await (await s.call('approver', 'GET', '/api/fw/tenants/acme/audit')).json();
+    assert.ok(acme.some((a: { action: string }) => a.action === 'config.update'));
+    const globex = await (await s.call('other', 'GET', '/api/fw/tenants/globex/audit')).json();
+    assert.ok(globex.every((a: { tenantId: string }) => a.tenantId === 'globex'));
+    assert.ok(!globex.some((a: { action: string }) => a.action === 'config.update'));
+  } finally {
+    await s.close();
+  }
+});
+
+test('HTTP: mutation không phải JSON bị từ chối (chống CSRF qua form)', async () => {
+  const s = await start();
+  try {
+    const res = await fetch(`${s.base}/api/fw/tenants/acme/config`, {
+      method: 'PUT',
+      headers: { cookie: `${SESSION_COOKIE}=${s.auth.createSession(s.users.owner.userId).token}`, 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'override=1'
+    });
+    assert.equal(res.status, 415);
+  } finally {
+    await s.close();
+  }
+});
+
+test('đăng nhập Google: người được mời vào được; chưa mời, sai aud, email chưa xác minh, state lạ đều bị từ chối', async () => {
+  let claims: Record<string, unknown> = {};
+  const fakeFetch = (async () => new Response(JSON.stringify({ id_token: idToken(claims) }), { status: 200 })) as typeof fetch;
+  const s = await start(fakeFetch);
+  try {
+    const base = { iss: 'https://accounts.google.com', aud: CLIENT_ID, exp: Math.floor(Date.now() / 1000) + 600, email_verified: true };
+    const stateOf = () => new URL(s.auth.loginUrl()).searchParams.get('state')!;
+    assert.ok(new URL(s.auth.loginUrl()).searchParams.get('scope') === 'openid email profile');
+
+    claims = { ...base, email: 'APPROVER@acme.test', name: 'Approver' };
+    const ok = await s.auth.finishLogin('code', stateOf());
+    assert.equal(ok.user.userId, s.users.approver.userId);
+    assert.equal(s.auth.resolveSession(ok.token)?.email, 'approver@acme.test');
+    s.auth.logout(ok.token);
+    assert.equal(s.auth.resolveSession(ok.token), null);
+
+    claims = { ...base, email: 'stranger@x.test' };
+    await assert.rejects(s.auth.finishLogin('code', stateOf()), { code: 'not_invited' });
+    claims = { ...base, aud: 'other-client', email: 'owner@acme.test' };
+    await assert.rejects(s.auth.finishLogin('code', stateOf()), { code: 'bad_id_token' });
+    claims = { ...base, email_verified: false, email: 'owner@acme.test' };
+    await assert.rejects(s.auth.finishLogin('code', stateOf()), { code: 'email_unverified' });
+    claims = { ...base, email: 'owner@acme.test' };
+    await assert.rejects(s.auth.finishLogin('code', 'state-gia'), { code: 'bad_state' });
+    const st = stateOf();
+    await s.auth.finishLogin('code', st);
+    await assert.rejects(s.auth.finishLogin('code', st), { code: 'bad_state' }); // state dùng 1 lần
+  } finally {
+    await s.close();
+  }
+});
+
+test('phiên đăng nhập hết hạn thì bị xóa', async () => {
+  const db = openFrameworkDb(':memory:');
+  const u = createPlatformStore(db).upsertUser('a@b.test');
+  let t = Date.now();
+  const auth = createFrameworkAuth(db, {}, { now: () => new Date(t) });
+  const { token } = auth.createSession(u.userId);
+  assert.equal(auth.resolveSession(token)?.userId, u.userId);
+  t += 8 * 24 * 3_600_000;
+  assert.equal(auth.resolveSession(token), null);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM login_sessions').get() as { n: number }).n, 0);
+});
