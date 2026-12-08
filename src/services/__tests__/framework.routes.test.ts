@@ -160,9 +160,9 @@ test('phiên đăng nhập hết hạn thì bị xóa', async () => {
 test('HTTP: config trỏ tới plugin chưa cài bị từ chối 409; secret chỉ owner ghi và không bao giờ đọc ra giá trị', async () => {
   const s = await start();
   try {
-    const missing = await s.call('owner', 'PUT', '/api/fw/tenants/acme/config', { override: { trialSize: 3 } });
+    const missing = await s.call('owner', 'PUT', '/api/fw/tenants/acme/config', { override: { research: { providers: ['fastmoss'] } } });
     assert.equal(missing.status, 409);
-    assert.ok((await missing.json()).missing.includes('channel/zalo'));
+    assert.ok((await missing.json()).missing.includes('research/fastmoss'));
 
     const plugins = await (await s.call('viewer', 'GET', '/api/fw/plugins')).json();
     assert.ok(plugins.some((p: { id: string }) => p.id === 'mock-research'));

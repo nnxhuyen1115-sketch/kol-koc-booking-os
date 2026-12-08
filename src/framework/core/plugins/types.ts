@@ -95,8 +95,14 @@ export interface SessionStatus {
 }
 
 export interface InteractiveLogin {
-  /** Mở cửa sổ đăng nhập cho người dùng TỰ đăng nhập (agent không nhập mật khẩu/OTP). */
-  start(ctx: PluginContext, account: ChannelAccount): Promise<{ instructions: string }>;
+  /**
+   * Bắt đầu đăng nhập do NGƯỜI DÙNG tự làm (agent không nhập mật khẩu/OTP):
+   * - kênh trình duyệt: mở cửa sổ Chrome thật;
+   * - kênh OAuth: trả authUrl để người dùng mở; state do server sinh và gắn với (tenant, kênh, tài khoản).
+   */
+  start(ctx: PluginContext, account: ChannelAccount, opts?: { oauthState?: string }): Promise<{ instructions: string; authUrl?: string }>;
+  /** Kênh OAuth: nhận tham số callback (code…), đổi token và lưu qua ctx.sessions. */
+  completeOAuth?(ctx: PluginContext, account: ChannelAccount, params: Record<string, string>): Promise<SessionStatus>;
   /** Kiểm tra đã đăng nhập xong chưa; xong thì lưu phiên mã hóa qua ctx.sessions. */
   finish(ctx: PluginContext, account: ChannelAccount): Promise<SessionStatus>;
   cancel(ctx: PluginContext, account: ChannelAccount): Promise<void>;

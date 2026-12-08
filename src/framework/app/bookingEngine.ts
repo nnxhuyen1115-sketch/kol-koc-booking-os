@@ -305,7 +305,7 @@ export const bookingEngine = (deps: AppDeps, tenantId: string) => {
       const sent = repo.listAttempts(p.campaignId).filter((a) => a.channel === p.channel && a.accountId === p.accountId && a.threadKey && (a.status === 'sent' || a.status === 'replied'));
       const latestByThread = new Map<string, BookingAttempt>();
       for (const a of sent.sort((x, y) => (x.sentAt ?? '').localeCompare(y.sentAt ?? ''))) latestByThread.set(a.threadKey!, a);
-      const convs: ConversationRef[] = [...latestByThread.values()].map((a) => ({ threadKey: a.threadKey!, recipient: { address: a.recipient, displayName: '' }, lastOutboundAt: a.sentAt! }));
+      const convs: ConversationRef[] = [...latestByThread.values()].map((a) => ({ threadKey: a.threadKey!, recipient: { address: a.recipient, displayName: '' }, lastOutboundAt: a.sentAt!, lastOutboundText: a.body }));
       if (!convs.length) return { outcome: 'done' };
       let replies;
       try {

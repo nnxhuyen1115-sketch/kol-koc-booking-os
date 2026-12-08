@@ -96,6 +96,8 @@ export interface ConversationRef {
   threadKey: string;
   recipient: Recipient;
   lastOutboundAt: string;
+  /** Nội dung tin cuối agent đã gửi — kênh không có id tin (Zalo/TikTok web) dùng để tách phần trả lời. */
+  lastOutboundText?: string;
 }
 
 export interface Reply {
