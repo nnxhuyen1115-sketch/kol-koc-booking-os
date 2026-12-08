@@ -65,6 +65,10 @@ export interface TenantConfig {
   /** Đàm phán giá tự động — ngoài phạm vi, mặc định tắt. */
   negotiation: { enabled: boolean };
   language: string;
+  /** Plugin research tenant dùng (id trong registry), gọi theo thứ tự rồi gộp kết quả. */
+  research: { providers: string[] };
+  /** Plugin LLM; null = chỉ dùng luật cố định. */
+  llm: { provider: string | null };
 }
 
 export const DEFAULT_BRIEF_QUESTIONS: BriefQuestionConfig[] = [
@@ -135,7 +139,9 @@ export const DEFAULT_TENANT_CONFIG: TenantConfig = {
   trialSize: 15,
   minSampleForLearnedDropRate: 30,
   negotiation: { enabled: false },
-  language: 'vi'
+  language: 'vi',
+  research: { providers: ['kalodata'] },
+  llm: { provider: null }
 };
 
 /** Phần tenant ghi đè: mọi khóa đều tùy chọn; mảng thay thế nguyên khối, object gộp nông theo khóa. */
@@ -245,6 +251,10 @@ export const validateTenantConfig = (cfg: unknown): string[] => {
   if (!isInt(c.minSampleForLearnedDropRate, 1)) err('minSampleForLearnedDropRate', 'phải ≥ 1');
   if (!isObj(c.negotiation) || typeof c.negotiation.enabled !== 'boolean') err('negotiation.enabled', 'phải là true/false');
   if (!isStr(c.language)) err('language', 'không được trống');
+  if (!isObj(c.research) || !Array.isArray(c.research.providers) || c.research.providers.length === 0 || !c.research.providers.every(isStr)) {
+    err('research.providers', 'cần ít nhất 1 plugin research');
+  } else if (new Set(c.research.providers).size !== c.research.providers.length) err('research.providers', 'có plugin trùng');
+  if (!isObj(c.llm) || (c.llm.provider !== null && !isStr(c.llm.provider))) err('llm.provider', 'phải là id plugin hoặc null');
   return errors;
 };
 

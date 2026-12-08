@@ -1,8 +1,12 @@
 import type { Express, NextFunction, Request, Response } from 'express';
+import { resolveTenantConfig } from '../../src/framework/core/config/tenantConfig';
 import { assertCan, ForbiddenError, isRole, type Permission, type TenantContext } from '../../src/framework/core/tenancy/roles';
-import type { Db } from '../../src/framework/storage/db';
 import { ConfigValidationError, createPlatformStore, tenantScope, type TenantScope, type User } from '../../src/framework/storage/tenantStore';
+import { PluginNotAvailableError } from '../../src/framework/core/plugins/registry';
+import { KeyringUnavailableError } from '../../src/framework/storage/tenantKeys';
+import type { Db } from '../../src/framework/storage/db';
 import { LoginError, parseCookies, SESSION_COOKIE, type FrameworkAuth } from './auth';
+import type { FrameworkRuntime } from './bootstrap';
 
 export interface FrameworkRequest extends Request {
   fwUser?: User;
@@ -24,6 +28,8 @@ const clearSessionCookie = (res: Response) => res.setHeader('Set-Cookie', `${SES
 export const sendError = (res: Response, e: unknown) => {
   if (e instanceof ForbiddenError) return res.status(403).json({ message: e.message });
   if (e instanceof ConfigValidationError) return res.status(400).json({ message: 'Config không hợp lệ.', errors: e.errors });
+  if (e instanceof KeyringUnavailableError) return res.status(503).json({ message: e.message });
+  if (e instanceof PluginNotAvailableError) return res.status(409).json({ message: e.message, missing: e.missing });
   const message = e instanceof Error ? e.message : 'Lỗi không xác định.';
   return res.status(400).json({ message });
 };
@@ -65,7 +71,8 @@ export const requireTenant = (db: Db, permission: Permission = 'tenant.read') =>
   next();
 };
 
-export const registerFrameworkRoutes = (app: Express, db: Db, auth: FrameworkAuth, opts: { secureCookies?: boolean } = {}) => {
+export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime, auth: FrameworkAuth, opts: { secureCookies?: boolean } = {}) => {
+  const { db, registry } = runtime;
   const platform = createPlatformStore(db);
   const secure = Boolean(opts.secureCookies);
   const authed = requireUser(auth);
@@ -113,6 +120,9 @@ export const registerFrameworkRoutes = (app: Express, db: Db, auth: FrameworkAut
   app.put('/api/fw/tenants/:tenantId/config', authed, requireTenant(db, 'tenant.manage'), (req: FrameworkRequest, res) => {
     try {
       const { override, expectedVersion } = req.body ?? {};
+      // Config chỉ được trỏ tới plugin đã cài trên server.
+      const check = resolveTenantConfig(override ?? {});
+      if (check.ok) registry.resolveForTenant(check.config);
       res.json(req.fwScope!.setConfig(override ?? {}, req.fwUser!.userId, typeof expectedVersion === 'number' ? expectedVersion : undefined));
     } catch (e) {
       sendError(res, e);
@@ -149,6 +159,35 @@ export const registerFrameworkRoutes = (app: Express, db: Db, auth: FrameworkAut
     const limit = Number(req.query.limit) || undefined;
     const action = typeof req.query.action === 'string' ? req.query.action : undefined;
     res.json(req.fwScope!.listAudit({ limit, action }));
+  });
+
+  /** Danh sách plugin đã cài (để owner chọn trong config) — không có thông tin tenant nào. */
+  app.get('/api/fw/plugins', authed, (_req, res) => {
+    const describe = (p: { id: string; kind: string; displayName: string; secrets?: unknown }) => ({ id: p.id, kind: p.kind, displayName: p.displayName, secrets: p.secrets ?? [] });
+    res.json([...registry.list('research'), ...registry.list('channel'), ...registry.list('llm')].map(describe));
+  });
+
+  /** Secret: chỉ owner ghi; đọc ra chỉ có tên, không bao giờ có giá trị. */
+  app.get('/api/fw/tenants/:tenantId/secrets', authed, requireTenant(db, 'tenant.manage'), (req: FrameworkRequest, res) => {
+    res.json(runtime.secrets.forTenant(req.fwTenant!.tenantId).list());
+  });
+
+  app.put('/api/fw/tenants/:tenantId/secrets/:name', authed, requireTenant(db, 'tenant.manage'), (req: FrameworkRequest, res) => {
+    try {
+      const name = String(req.params.name);
+      runtime.secrets.forTenant(req.fwTenant!.tenantId).set(name, typeof req.body?.value === 'string' ? req.body.value : '', req.fwUser!.userId);
+      req.fwScope!.audit({ actorUserId: req.fwUser!.userId, action: 'secret.set', targetType: 'secret', targetId: name });
+      res.json({ ok: true });
+    } catch (e) {
+      sendError(res, e);
+    }
+  });
+
+  app.delete('/api/fw/tenants/:tenantId/secrets/:name', authed, requireTenant(db, 'tenant.manage'), (req: FrameworkRequest, res) => {
+    const name = String(req.params.name);
+    runtime.secrets.forTenant(req.fwTenant!.tenantId).remove(name);
+    req.fwScope!.audit({ actorUserId: req.fwUser!.userId, action: 'secret.remove', targetType: 'secret', targetId: name });
+    res.json({ ok: true });
   });
 
   return { handleLoginCallback };

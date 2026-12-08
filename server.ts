@@ -10,6 +10,7 @@ import { GoogleGenAI } from '@google/genai';
 import { registerCampaignAgentRoutes } from './server/campaignAgentRoutes';
 import { createFrameworkAuth } from './server/framework/auth';
 import { registerFrameworkRoutes } from './server/framework/routes';
+import { createFrameworkRuntime } from './server/framework/bootstrap';
 import { openFrameworkDb } from './src/framework/storage/db';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -105,7 +106,8 @@ async function startServer() {
     clientSecret: process.env.GOOGLE_CLIENT_SECRET?.trim(),
     redirectUri: process.env.GOOGLE_REDIRECT_URI?.trim()
   });
-  const { handleLoginCallback } = registerFrameworkRoutes(app, frameworkDb, frameworkAuth, { secureCookies: process.env.NODE_ENV === 'production' });
+  const frameworkRuntime = createFrameworkRuntime(frameworkDb);
+  const { handleLoginCallback } = registerFrameworkRoutes(app, frameworkRuntime, frameworkAuth, { secureCookies: process.env.NODE_ENV === 'production' });
 
   // Gmail OAuth: credentials remain server-side. The callback only reports
   // connection status; access tokens are never sent to the browser.

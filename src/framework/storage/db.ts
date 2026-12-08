@@ -61,6 +61,24 @@ const MIGRATIONS: string[] = [
     created_at  TEXT NOT NULL,
     expires_at  TEXT NOT NULL
   );
+  `,
+  `
+  CREATE TABLE tenant_secrets (
+    tenant_id   TEXT NOT NULL REFERENCES tenants(tenant_id),
+    name        TEXT NOT NULL,
+    ciphertext  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    updated_by  TEXT,
+    PRIMARY KEY (tenant_id, name)
+  );
+  CREATE TABLE channel_sessions (
+    tenant_id   TEXT NOT NULL REFERENCES tenants(tenant_id),
+    channel     TEXT NOT NULL,
+    account_id  TEXT NOT NULL,
+    ciphertext  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, channel, account_id)
+  );
   `
 ];
 

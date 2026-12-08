@@ -3,11 +3,18 @@ import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import express from 'express';
 import { createFrameworkAuth, SESSION_COOKIE } from '../../../server/framework/auth';
+import { createFrameworkRuntime } from '../../../server/framework/bootstrap';
 import { registerFrameworkRoutes } from '../../../server/framework/routes';
 import { openFrameworkDb } from '../../framework/storage/db';
 import { createPlatformStore, tenantScope } from '../../framework/storage/tenantStore';
 
 const CLIENT_ID = 'client-123.apps.googleusercontent.com';
+const MOCK = {
+  research: { providers: ['mock-research'] },
+  channels: { priority: ['mock-chat'] },
+  rateLimits: { 'mock-chat': { perHour: 5, perDay: 20, minDelaySec: 0, maxDelaySec: 0, batchSize: 5 } }
+};
+const ov = (o: Record<string, unknown>) => ({ ...MOCK, ...o });
 const idToken = (claims: Record<string, unknown>) =>
   ['h', Buffer.from(JSON.stringify(claims)).toString('base64url'), 's'].join('.');
 
@@ -29,7 +36,7 @@ const start = async (fakeFetch?: typeof fetch) => {
   const auth = createFrameworkAuth(db, { clientId: CLIENT_ID, clientSecret: 's', redirectUri: 'http://localhost/cb' }, { fetch: fakeFetch });
   const app = express();
   app.use(express.json());
-  registerFrameworkRoutes(app, db, auth);
+  registerFrameworkRoutes(app, createFrameworkRuntime(db, { FRAMEWORK_MOCK_PLUGINS: '1', FRAMEWORK_MASTER_KEY: 'a'.repeat(64) }), auth);
   const server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -60,18 +67,18 @@ test('HTTP: chưa đăng nhập → 401; người ngoài tenant → 404 (không 
 test('HTTP: chỉ owner sửa config/thành viên; viewer & approver bị 403; config sai → 400 kèm lỗi', async () => {
   const s = await start();
   try {
-    assert.equal((await s.call('viewer', 'PUT', '/api/fw/tenants/acme/config', { override: { trialSize: 3 } })).status, 403);
-    assert.equal((await s.call('approver', 'PUT', '/api/fw/tenants/acme/config', { override: { trialSize: 3 } })).status, 403);
-    const bad = await s.call('owner', 'PUT', '/api/fw/tenants/acme/config', { override: { trialSize: 0 } });
+    assert.equal((await s.call('viewer', 'PUT', '/api/fw/tenants/acme/config', { override: ov({ trialSize: 3 }) })).status, 403);
+    assert.equal((await s.call('approver', 'PUT', '/api/fw/tenants/acme/config', { override: ov({ trialSize: 3 }) })).status, 403);
+    const bad = await s.call('owner', 'PUT', '/api/fw/tenants/acme/config', { override: ov({ trialSize: 0 }) });
     assert.equal(bad.status, 400);
     assert.ok((await bad.json()).errors.some((e: string) => e.startsWith('trialSize')));
-    assert.equal((await s.call('owner', 'PUT', '/api/fw/tenants/acme/config', { override: { trialSize: 3 } })).status, 200);
+    assert.equal((await s.call('owner', 'PUT', '/api/fw/tenants/acme/config', { override: ov({ trialSize: 3 }) })).status, 200);
     const cfg = await (await s.call('viewer', 'GET', '/api/fw/tenants/acme/config')).json();
     assert.equal(cfg.config.trialSize, 3);
     assert.equal((await s.call('viewer', 'PUT', '/api/fw/tenants/acme/members', { email: 'x@acme.test', roles: ['approver'] })).status, 403);
     assert.equal((await s.call('owner', 'PUT', '/api/fw/tenants/acme/members', { email: 'x@acme.test', roles: ['approver'] })).status, 200);
     // Owner của globex không sửa được acme.
-    assert.equal((await s.call('other', 'PUT', '/api/fw/tenants/acme/config', { override: { trialSize: 9 } })).status, 404);
+    assert.equal((await s.call('other', 'PUT', '/api/fw/tenants/acme/config', { override: ov({ trialSize: 9 }) })).status, 404);
   } finally {
     await s.close();
   }
@@ -80,7 +87,7 @@ test('HTTP: chỉ owner sửa config/thành viên; viewer & approver bị 403; c
 test('HTTP: audit chỉ owner/approver đọc, chỉ chứa sự kiện của tenant mình', async () => {
   const s = await start();
   try {
-    await s.call('owner', 'PUT', '/api/fw/tenants/acme/config', { override: { trialSize: 4 } });
+    await s.call('owner', 'PUT', '/api/fw/tenants/acme/config', { override: ov({ trialSize: 4 }) });
     assert.equal((await s.call('viewer', 'GET', '/api/fw/tenants/acme/audit')).status, 403);
     const acme = await (await s.call('approver', 'GET', '/api/fw/tenants/acme/audit')).json();
     assert.ok(acme.some((a: { action: string }) => a.action === 'config.update'));
@@ -148,4 +155,27 @@ test('phiên đăng nhập hết hạn thì bị xóa', async () => {
   t += 8 * 24 * 3_600_000;
   assert.equal(auth.resolveSession(token), null);
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM login_sessions').get() as { n: number }).n, 0);
+});
+
+test('HTTP: config trỏ tới plugin chưa cài bị từ chối 409; secret chỉ owner ghi và không bao giờ đọc ra giá trị', async () => {
+  const s = await start();
+  try {
+    const missing = await s.call('owner', 'PUT', '/api/fw/tenants/acme/config', { override: { trialSize: 3 } });
+    assert.equal(missing.status, 409);
+    assert.ok((await missing.json()).missing.includes('research/kalodata'));
+
+    const plugins = await (await s.call('viewer', 'GET', '/api/fw/plugins')).json();
+    assert.ok(plugins.some((p: { id: string }) => p.id === 'mock-research'));
+
+    assert.equal((await s.call('approver', 'PUT', '/api/fw/tenants/acme/secrets/mock-research.apiKey', { value: 'k-123' })).status, 403);
+    assert.equal((await s.call('owner', 'PUT', '/api/fw/tenants/acme/secrets/mock-research.apiKey', { value: 'k-123' })).status, 200);
+    const listRes = await s.call('owner', 'GET', '/api/fw/tenants/acme/secrets');
+    const text = await listRes.text();
+    assert.ok(text.includes('mock-research.apiKey') && !text.includes('k-123'));
+    const audit = await (await s.call('owner', 'GET', '/api/fw/tenants/acme/audit')).text();
+    assert.ok(audit.includes('secret.set') && !audit.includes('k-123'));
+    assert.equal((await s.call('other', 'GET', '/api/fw/tenants/acme/secrets')).status, 404);
+  } finally {
+    await s.close();
+  }
 });
