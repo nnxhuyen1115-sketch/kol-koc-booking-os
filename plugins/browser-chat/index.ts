@@ -76,15 +76,16 @@ export const ZALO_SELECTORS = {
   mineAncestor: '.me'
 };
 
-// TikTok Web (kiểm 08/12/2026, không gửi tin): nút "Tin nhắn" trên hồ sơ (message-button, hiện chậm ~10s)
-// và khung soạn tin (message-input-area > contenteditable "Gửi tin nhắn...") KHỚP. Danh sách tin đã đổi sang
-// dm-new-message-list: cấu trúc một tin + cách nhận biết tin của mình CHƯA kiểm chứng → đọc phản hồi TikTok
-// hiện trả rỗng khi không khớp (không đoán), KOC trả lời trên TikTok cần người xem thủ công.
+// TikTok Web (kiểm 08/12/2026 bằng tin thử gửi tới tài khoản phụ của người dùng): nút "Tin nhắn" (message-button,
+// hiện chậm ~10s), khung soạn tin (message-input-area > contenteditable), Enter gửi; mỗi tin là dm-new-chat-item,
+// chữ trong dm-new-message-text, avatar trỏ /@<người gửi> (tin của mình: avatar khác người đang chat, xếp row-reverse).
 export const TIKTOK_SELECTORS = {
   loginButton: '[data-e2e="top-login-button"]',
   messageButton: '[data-e2e="message-button"]',
   composer: '[data-e2e="message-input-area"] div[contenteditable="true"], div[contenteditable="true"][data-e2e*="message"]',
-  bubbles: '[data-e2e="dm-new-message-list"] [data-e2e="chat-item"], [data-e2e="chat-item"]'
+  chatItem: '[data-e2e="dm-new-chat-item"]',
+  messageText: '[data-e2e="dm-new-message-text"]',
+  partnerHandle: '[data-e2e="chat-uniqueid"]'
 };
 
 const zalo: Driver = {
@@ -164,8 +165,27 @@ const tiktok: Driver = {
     await page.keyboard.type(text.replace(/\n/g, ' '), { delay: 25 });
     await page.keyboard.press('Enter');
   },
-  // TikTok: chưa kiểm chứng cách phân biệt tin của mình → mine = null, chỉ đọc tin sau đúng nội dung mình đã gửi.
-  lastMessages: async (page) => (await page.locator(TIKTOK_SELECTORS.bubbles).allInnerTexts().catch(() => [] as string[])).map((text) => ({ text, mine: null }))
+  lastMessages: (page) =>
+    page
+      .$$eval(
+        TIKTOK_SELECTORS.chatItem,
+        (items, sel) => {
+          const partner = (document.querySelector(sel.partnerHandle)?.textContent ?? '').trim().replace(/^@/, '').toLowerCase();
+          return items
+            .map((it) => {
+              const text = [...it.querySelectorAll(sel.messageText)].map((t) => (t as HTMLElement).innerText).join('\n');
+              const href = it.querySelector('a[href^="/@"]')?.getAttribute('href')?.toLowerCase() ?? null;
+              const h = it.querySelector('[class*="MessageHorizontalContainer"]');
+              const dir = h ? getComputedStyle(h).flexDirection : null;
+              // Ưu tiên avatar người gửi; không có thì dựa vào hướng xếp; không chắc thì null (pickReplies không đoán).
+              const mine = href && partner ? href !== `/@${partner}` : dir === 'row-reverse' ? true : dir === 'row' ? false : null;
+              return { text, mine };
+            })
+            .filter((m) => m.text.trim());
+        },
+        { messageText: TIKTOK_SELECTORS.messageText, partnerHandle: TIKTOK_SELECTORS.partnerHandle }
+      )
+      .catch(() => [] as ChatBubble[])
 };
 
 const DRIVERS: Record<BrowserChannelId, Driver> = { zalo, tiktok };
