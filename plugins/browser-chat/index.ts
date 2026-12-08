@@ -38,8 +38,8 @@ const CAPTCHA_TEXT = /(captcha|kéo thanh trượt|drag the slider|xác minh b�
 const RESTRICTED_TEXT = /(gửi quá nhiều|tạm thời bị hạn chế|bị hạn chế gửi|tạm khóa|too many messages|temporarily restricted|unable to send)/i;
 const bodyText = (page: Page) => page.locator('body').innerText({ timeout: 5000 }).catch(() => '');
 
-// Zalo Web (kiểm tra 08/12/2026, không gửi tin): ô tìm kiếm và kết quả tìm theo số điện thoại KHỚP;
-// khung soạn tin (composer) và bong bóng tin CHƯA kiểm chứng (cần mở một cuộc trò chuyện).
+// Zalo Web (kiểm tra 08/12/2026, không gửi tin): ô tìm kiếm, kết quả tìm theo số điện thoại (#friend-item-*)
+// và khung soạn tin (#richInput, contenteditable) KHỚP. Bong bóng tin + Enter để gửi CHƯA kiểm chứng.
 export const ZALO_SELECTORS = {
   searchInput: '#contact-search-input, [data-id="txt_Main_Search"]',
   firstResult: '[id^="friend-item"], .contact-search-result .item, [data-id="div_SearchResult_Item"]',
