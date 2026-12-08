@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Bot, Building2, Check, ChevronRight, KeyRound, Loader2, LogIn, LogOut, Play, RefreshCw, Search, Shield, ThumbsDown, Trash2, UserPlus, X } from 'lucide-react';
+import { AlertTriangle, Bot, Building2, Check, ChevronRight, Loader2, LogIn, LogOut, Play, RefreshCw, Search, Shield, ThumbsDown, Trash2, Upload, UserPlus, X } from 'lucide-react';
 // Chỉ import kiểu (bị xóa khi build) — giao diện nói chuyện với framework qua /api/fw.
 import type { Campaign, CampaignBrief, CampaignStatus, ResearchRound, StatusEvent } from '../framework/core/campaign/model';
 import type { CampaignSuggestion } from '../framework/core/campaign/suggest';
@@ -96,6 +96,7 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
   const [detail, setDetail] = useState<CampaignDetail | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [tab, setTab] = useState<'campaign' | 'company' | 'admin'>('campaign');
+  const [creating, setCreating] = useState(false);
 
   const tenant = me && me !== 'anon' ? me.tenants.find((t) => t.tenantId === tenantId) ?? null : null;
   const roles = tenant?.roles ?? [];
@@ -117,6 +118,7 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
   useEffect(() => {
     reloadMe();
     const q = new URLSearchParams(window.location.search);
+    if (q.get('admin') === '1') toast.current('Bạn là quản trị nền tảng', 'Tạo công ty của bạn hoặc duyệt công ty đăng ký ở tab Quản trị nền tảng.', 'success');
     if (q.get('login') === 'expired') toast.current('Phiên đăng nhập Google đã hết hạn', 'Server vừa khởi động lại hoặc link đã dùng. Bấm "Đăng nhập Google" lần nữa.', 'warning');
     if (q.get('connected') === '1') toast.current('Đã kết nối kênh', q.get('channel') ?? '', 'success');
     if (q.get('connected') === '0') toast.current('Chưa kết nối được kênh', q.get('channel') ?? '', 'warning');
@@ -181,10 +183,11 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
       </div>
     );
   const logout = () => post('/api/fw/auth/logout').then(() => setMe('anon'));
-  if (!tenant)
+  if (!tenant || creating)
     return (
       <div className="space-y-4 max-w-3xl mx-auto mt-6">
-        <Onboarding me={me} reload={reloadMe} onLogout={logout} toast={notify} />
+        {tenant && <button className={secondary} onClick={() => setCreating(false)}>← Quay lại {tenant.name}</button>}
+        <Onboarding me={me} reload={async () => { await reloadMe(); }} onLogout={logout} toast={notify} onCreated={(id) => { setTenantId(id); setCreating(false); setTab('company'); }} />
         {me.isPlatformAdmin && <AdminPanel toast={notify} onChanged={reloadMe} />}
       </div>
     );
@@ -199,8 +202,9 @@ export const CampaignAgentPage: React.FC<Props> = ({ onShowToast }) => {
           <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">Campaign Agent</h1>
           <p className="text-xs text-slate-500">Agent đề xuất, hỏi brief, research và nhắn mời; không gửi gì khi approver chưa duyệt danh sách.</p>
         </div>
-        <select className="text-xs border border-slate-200 rounded-xl px-2 py-1.5" value={tenant.tenantId} onChange={(e) => setTenantId(e.target.value)}>
+        <select className="text-xs border border-slate-200 rounded-xl px-2 py-1.5" value={tenant.tenantId} onChange={(e) => (e.target.value === '__new' ? setCreating(true) : setTenantId(e.target.value))}>
           {me.tenants.map((t) => <option key={t.tenantId} value={t.tenantId}>{t.name}</option>)}
+          <option value="__new">+ {me.isPlatformAdmin ? 'Tạo công ty mới' : 'Đăng ký thêm công ty'}</option>
         </select>
         <span className="text-[11px] text-slate-500">{me.user.email} · {roles.join(', ')}</span>
         <button className={secondary} onClick={logout}><LogOut className="w-3.5 h-3.5" /> Thoát</button>
@@ -282,7 +286,7 @@ const input = 'rounded-xl border border-slate-200 px-3 py-2 text-sm';
 const REQ_VI: Record<TenantRequest['status'], string> = { pending: 'Đang chờ duyệt', approved: 'Đã duyệt', rejected: 'Bị từ chối', cancelled: 'Đã hủy' };
 
 /** Người chưa thuộc công ty nào: gửi yêu cầu tạo công ty, quản trị nền tảng duyệt. */
-const Onboarding: React.FC<{ me: Me; reload: () => Promise<void>; onLogout: () => void; toast: Toast }> = ({ me, reload, onLogout, toast }) => {
+const Onboarding: React.FC<{ me: Me; reload: () => Promise<void>; onLogout: () => void; toast: Toast; onCreated: (tenantId: string) => void }> = ({ me, reload, onLogout, toast, onCreated }) => {
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -291,9 +295,10 @@ const Onboarding: React.FC<{ me: Me; reload: () => Promise<void>; onLogout: () =
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
     try {
-      await fn();
+      const r = (await fn()) as Partial<TenantRequest> | undefined;
       toast(ok, '', 'success');
       await reload();
+      if (r?.status === 'approved' && r.tenantId) onCreated(r.tenantId);
     } catch (e) {
       toast('Không thực hiện được', (e as Error).message, 'error');
     } finally {
@@ -305,8 +310,8 @@ const Onboarding: React.FC<{ me: Me; reload: () => Promise<void>; onLogout: () =
       <div className="flex items-start gap-3">
         <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-violet-500 to-rose-500 text-white flex items-center justify-center shrink-0"><Building2 className="w-5 h-5" /></div>
         <div className="flex-1">
-          <h1 className="text-lg font-bold text-slate-900">Đưa công ty của bạn lên Campaign Agent</h1>
-          <p className="text-xs text-slate-500">Đăng nhập: {me.user.email}. Nếu công ty bạn đã dùng hệ thống, nhờ owner công ty mời email này. Nếu chưa, gửi yêu cầu tạo công ty bên dưới.</p>
+          <h1 className="text-lg font-bold text-slate-900">{me.isPlatformAdmin ? 'Tạo công ty mới' : 'Đưa công ty của bạn lên Campaign Agent'}</h1>
+          <p className="text-xs text-slate-500">Đăng nhập: {me.user.email}. {me.isPlatformAdmin ? 'Bạn là quản trị nền tảng nên công ty được tạo ngay, bạn là owner + approver.' : 'Nếu công ty bạn đã dùng hệ thống, nhờ owner công ty mời email này. Nếu chưa, gửi yêu cầu tạo công ty bên dưới.'}</p>
         </div>
         <button className={secondary} onClick={onLogout}><LogOut className="w-3.5 h-3.5" /> Thoát</button>
       </div>
@@ -322,9 +327,9 @@ const Onboarding: React.FC<{ me: Me; reload: () => Promise<void>; onLogout: () =
           <div className="grid gap-2">
             <input className={input} placeholder="Tên công ty (vd: Công ty TNHH Balo Đông Á)" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
             <textarea className={input} rows={3} placeholder="Giới thiệu ngắn: ngành hàng, nhu cầu booking KOL/KOC… (không bắt buộc)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
-            <div><button className={primary} disabled={busy || name.trim().length < 2} onClick={() => act(() => post('/api/fw/tenant-requests', { companyName: name, note }), 'Đã gửi yêu cầu')}>Gửi yêu cầu tạo công ty</button></div>
+            <div><button className={primary} disabled={busy || name.trim().length < 2} onClick={() => act(() => post('/api/fw/tenant-requests', { companyName: name, note }), me.isPlatformAdmin ? 'Đã tạo công ty' : 'Đã gửi yêu cầu')}>{me.isPlatformAdmin ? 'Tạo công ty' : 'Gửi yêu cầu tạo công ty'}</button></div>
           </div>
-          <p className="text-[11px] text-slate-400">Khi được duyệt, bạn thành owner + approver của công ty mới, tự mời thành viên và nhập khóa API riêng. Dữ liệu các công ty tách biệt hoàn toàn.</p>
+          <p className="text-[11px] text-slate-400">Khi được duyệt, bạn thành owner + approver của công ty mới, tự mời thành viên và nhập danh sách KOC. Không cần API key. Dữ liệu các công ty tách biệt hoàn toàn.</p>
         </>
       )}
     </div>
@@ -403,21 +408,15 @@ const AdminPanel: React.FC<{ toast: Toast; onChanged: () => void }> = ({ toast, 
   );
 };
 
-/** Owner tự quản lý công ty: mời thành viên, nhập khóa API riêng (lưu mã hóa, không đọc ra lại được). */
+/** Công ty tự quản lý: mời thành viên, nhập danh sách KOC của mình (không cần API key). */
 const CompanyPanel: React.FC<{ T: string; isOwner: boolean; myUserId: string; toast: Toast }> = ({ T, isOwner, myUserId, toast }) => {
   const [members, setMembers] = useState<Array<{ userId: string; email: string; name: string | null; roles: Role[] }>>([]);
-  const [plugins, setPlugins] = useState<Array<{ id: string; kind: string; displayName: string; secrets: Array<{ key: string; label: string; required: boolean }> }>>([]);
-  const [secretNames, setSecretNames] = useState<Set<string>>(new Set());
   const [email, setEmail] = useState('');
   const [newRoles, setNewRoles] = useState<Role[]>(['viewer']);
-  const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
-    const [m, p] = await Promise.all([call<typeof members>(`${T}/members`), call<typeof plugins>('/api/fw/plugins')]);
-    setMembers(m);
-    setPlugins(p.filter((x) => x.secrets.length > 0));
-    if (isOwner) setSecretNames(new Set((await call<Array<{ name: string }>>(`${T}/secrets`)).map((x) => x.name)));
-  }, [T, isOwner]);
+    setMembers(await call<typeof members>(`${T}/members`));
+  }, [T]);
   useEffect(() => { load().catch((e) => toast('Không tải được', e.message, 'error')); }, [load, toast]);
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
@@ -442,7 +441,7 @@ const CompanyPanel: React.FC<{ T: string; isOwner: boolean; myUserId: string; to
               <span className="flex-1 text-slate-800">{m.name ? `${m.name} · ` : ''}{m.email}</span>
               <span className="text-slate-500">{m.roles.join(', ')}</span>
               {isOwner && m.userId !== myUserId && (
-                <button className="text-slate-400 hover:text-rose-600" title="Gỡ khỏi công ty" disabled={busy} onClick={() => confirm(`Gỡ ${m.email} khỏi công ty?`) && act(() => call(`${T}/members/${m.userId}`, { method: 'DELETE' }), 'Đã gỡ thành viên')}><Trash2 className="w-3.5 h-3.5" /></button>
+                <button className="text-slate-400 hover:text-rose-600" title="Gỡ khỏi công ty" disabled={busy} onClick={() => confirm(`Gỡ ${m.email} khỏi công ty?`) && act(() => call(`${T}/members/${m.userId}`, { method: 'DELETE', body: '{}' }), 'Đã gỡ thành viên')}><Trash2 className="w-3.5 h-3.5" /></button>
               )}
             </div>
           ))}
@@ -461,25 +460,7 @@ const CompanyPanel: React.FC<{ T: string; isOwner: boolean; myUserId: string; to
         ) : <p className="text-[11px] text-slate-400">Chỉ owner mời được thành viên.</p>}
       </section>
 
-      <section className={`${card} space-y-3`}>
-        <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5"><KeyRound className="w-4 h-4 text-rose-500" /> Khóa API của công ty</h2>
-        {!isOwner ? <p className="text-xs text-slate-400">Chỉ owner xem và nhập khóa API.</p> : plugins.map((p) => p.secrets.map((sec) => {
-          const name = `${p.id}.${sec.key}`;
-          return (
-            <div key={name} className="space-y-1 text-xs">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-slate-800 flex-1">{p.displayName} — {sec.label}</span>
-                <span className={secretNames.has(name) ? 'text-emerald-600' : sec.required ? 'text-amber-600' : 'text-slate-400'}>{secretNames.has(name) ? 'đã nhập' : sec.required ? 'chưa nhập' : 'không bắt buộc'}</span>
-              </div>
-              <div className="flex gap-2">
-                <input className={`${input} flex-1`} type="password" autoComplete="off" placeholder={secretNames.has(name) ? 'Nhập để thay khóa mới' : 'Dán khóa vào đây'} value={values[name] ?? ''} onChange={(e) => setValues({ ...values, [name]: e.target.value })} />
-                <button className={secondary} disabled={busy || !values[name]?.trim()} onClick={() => act(() => call(`${T}/secrets/${name}`, { method: 'PUT', body: JSON.stringify({ value: values[name].trim() }) }), 'Đã lưu khóa (mã hóa)').then(() => setValues({ ...values, [name]: '' }))}>Lưu</button>
-              </div>
-            </div>
-          );
-        }))}
-        <p className="text-[11px] text-slate-400">Khóa được mã hóa bằng khóa riêng của công ty; sau khi lưu không ai đọc ra lại được, kể cả quản trị nền tảng.</p>
-      </section>
+      <CreatorListPanel T={T} canWrite={isOwner || members.find((m) => m.userId === myUserId)?.roles.includes('approver') === true} isOwner={isOwner} toast={toast} />
     </div>
   );
 };
@@ -732,5 +713,117 @@ const BookingView: React.FC<{ U: string; isApprover: boolean; canWrite: boolean;
         </table>
       </div>
     </div>
+  );
+};
+
+/** Cột bảng tính → trường; chấp nhận tiếng Việt/Anh, có dấu hay không. */
+const COLUMN_ALIASES: Record<string, string[]> = {
+  name: ['ten', 'ho ten', 'name', 'koc', 'kol', 'ten koc', 'ten kol'],
+  handle: ['handle', 'tiktok', 'username', 'id tiktok', 'tai khoan', 'kenh'],
+  platform: ['nen tang', 'platform'],
+  profileUrl: ['link', 'url', 'profile', 'link kenh', 'link tiktok'],
+  category: ['nganh', 'nganh hang', 'category', 'linh vuc', 'danh muc'],
+  followers: ['follower', 'followers', 'luot theo doi', 'fl'],
+  gmv: ['gmv', 'doanh thu', 'doanh so'],
+  engagementRate: ['tuong tac', 'ty le tuong tac', 'engagement', 'er'],
+  avgViews: ['view', 'views', 'luot xem', 'view tb', 'avg views'],
+  ageRange: ['tuoi', 'do tuoi', 'age'],
+  phone: ['sdt', 'so dien thoai', 'phone', 'zalo', 'dien thoai'],
+  email: ['email', 'mail', 'gmail']
+};
+const fold = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
+
+/** CSV / dán từ Excel-Google Sheets (tab) → mảng object theo tên trường chuẩn. */
+export const parseCreatorTable = (text: string): { rows: Array<Record<string, string>>; unknownColumns: string[] } => {
+  const lines = text.replace(/\r/g, '').split('\n').filter((l) => l.trim());
+  if (lines.length < 2) return { rows: [], unknownColumns: [] };
+  const delim = lines[0].includes('\t') ? '\t' : lines[0].split(';').length > lines[0].split(',').length ? ';' : ',';
+  const split = (line: string) => {
+    const out: string[] = [];
+    let cur = '';
+    let q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q;
+      } else if (ch === delim && !q) { out.push(cur); cur = ''; } else cur += ch;
+    }
+    out.push(cur);
+    return out.map((x) => x.trim());
+  };
+  const header = split(lines[0]);
+  const unknownColumns: string[] = [];
+  const keys = header.map((h) => {
+    const f = fold(h);
+    const k = Object.entries(COLUMN_ALIASES).find(([, al]) => al.includes(f))?.[0] ?? null;
+    if (!k && h) unknownColumns.push(h);
+    return k;
+  });
+  const rows = lines.slice(1).map((l) => {
+    const cells = split(l);
+    const r: Record<string, string> = {};
+    keys.forEach((k, i) => { if (k && cells[i]) r[k] = cells[i]; });
+    return r;
+  }).filter((r) => Object.keys(r).length);
+  return { rows, unknownColumns };
+};
+
+const CreatorListPanel: React.FC<{ T: string; canWrite: boolean; isOwner: boolean; toast: Toast }> = ({ T, canWrite, isOwner, toast }) => {
+  const [data, setData] = useState<{ count: number; creators: Candidate['creator'][] }>({ count: 0, creators: [] });
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => setData(await call(`${T}/creator-list?limit=50`)), [T]);
+  useEffect(() => { load().catch((e) => toast('Không tải được', e.message, 'error')); }, [load, toast]);
+  const parsed = text.trim() ? parseCreatorTable(text) : null;
+  const doImport = async () => {
+    if (!parsed?.rows.length) return;
+    setBusy(true);
+    try {
+      const r = await post<{ added: number; updated: number; errors: Array<{ row: number; error: string }> }>(`${T}/creator-list/import`, { rows: parsed.rows });
+      toast('Đã nhập danh sách KOC', `${r.added} mới, ${r.updated} cập nhật${r.errors.length ? `, ${r.errors.length} dòng lỗi (vd dòng ${r.errors[0].row}: ${r.errors[0].error})` : ''}`, r.errors.length ? 'warning' : 'success');
+      setText('');
+    } catch (e) {
+      toast('Không nhập được', (e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+      await load().catch(() => undefined);
+    }
+  };
+  const onFile = (f: File | undefined) => { if (f) f.text().then(setText); };
+  return (
+    <section className={`${card} space-y-3`}>
+      <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5"><Upload className="w-4 h-4 text-rose-500" /> Danh sách KOC của công ty ({data.count})</h2>
+      <p className="text-[11px] text-slate-500">Agent research từ danh sách này — <b>không cần API key</b>. Dán bảng từ Excel/Google Sheets (có dòng tiêu đề) hoặc chọn file CSV. Cột nhận được: Tên, TikTok/handle, Link, Ngành hàng, Followers, GMV, Tương tác, Lượt xem, Độ tuổi, SĐT/Zalo, Email.</p>
+      {canWrite ? (
+        <div className="space-y-2">
+          <textarea className={`${input} w-full font-mono text-[11px]`} rows={5} placeholder={'Tên\tTikTok\tNgành hàng\tFollowers\tGMV\tSĐT\nLan Balo\t@lanbalo\tbalo du lịch\t25k\t80tr\t0901234567'} value={text} onChange={(e) => setText(e.target.value)} />
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <label className={`${secondary} cursor-pointer`}><Upload className="w-3.5 h-3.5" /> Chọn file CSV<input type="file" accept=".csv,.tsv,.txt" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} /></label>
+            <button className={primary} disabled={busy || !parsed?.rows.length} onClick={doImport}>Nhập {parsed?.rows.length ? `${parsed.rows.length} dòng` : ''}</button>
+            {parsed && parsed.unknownColumns.length > 0 && <span className="text-amber-600">Bỏ qua cột: {parsed.unknownColumns.join(', ')}</span>}
+            {isOwner && data.count > 0 && <button className="ml-auto text-slate-400 hover:text-rose-600" disabled={busy} onClick={() => confirm('Xóa toàn bộ danh sách KOC của công ty?') && call(`${T}/creator-list`, { method: 'DELETE', body: '{}' }).then(load)}>Xóa danh sách</button>}
+          </div>
+          <p className="text-[11px] text-slate-400">Có cột GMV thì agent lọc theo GMV; không có thì trả lời brief "GMV tối thiểu" là 0.</p>
+        </div>
+      ) : <p className="text-[11px] text-slate-400">Chỉ owner/approver nhập được danh sách.</p>}
+      {data.creators.length > 0 && (
+        <div className="max-h-56 overflow-auto">
+          <table className="w-full text-xs">
+            <thead className="text-slate-400 text-left sticky top-0 bg-white"><tr><th className="py-1">KOC</th><th>Ngành</th><th>Followers</th><th>GMV</th><th>Liên hệ</th></tr></thead>
+            <tbody>
+              {data.creators.map((c) => (
+                <tr key={c.externalId} className="border-t border-slate-100">
+                  <td className="py-1 font-semibold text-slate-800">{c.displayName}{c.handle && <span className="text-slate-400 font-normal"> @{c.handle}</span>}</td>
+                  <td className="text-slate-500">{c.categories.join(', ') || '—'}</td>
+                  <td>{fmtNum(c.metrics.followers)}</td>
+                  <td>{fmtMoney(c.metrics.gmv)}</td>
+                  <td className="text-slate-500">{c.contacts.map((x) => x.channel).join(', ') || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 };

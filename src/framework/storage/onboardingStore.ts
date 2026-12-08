@@ -92,6 +92,18 @@ export const createOnboardingStore = (db: Db) => {
       const u = platform.findUserByEmail(email);
       if (u) db.prepare('DELETE FROM platform_admins WHERE user_id = ?').run(u.userId);
     },
+    adminCount(): number {
+      return Number((db.prepare('SELECT COUNT(*) AS n FROM platform_admins').get() as { n: number }).n);
+    },
+    /** Lần chạy đầu (chưa có quản trị nào): người đang đăng nhập nhận quyền bằng mã cài đặt in ở console server. */
+    claimFirstAdmin(userId: string, token: string, expected: string | null): boolean {
+      if (!expected || store.adminCount() > 0) return false;
+      const a = Buffer.from(token);
+      const b = Buffer.from(expected);
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+      db.prepare('INSERT INTO platform_admins (user_id, created_at) VALUES (?, ?) ON CONFLICT (user_id) DO NOTHING').run(userId, nowIso());
+      return true;
+    },
     listAdmins(): string[] {
       return (db.prepare('SELECT u.email FROM platform_admins a JOIN users u ON u.user_id = a.user_id ORDER BY u.email').all() as Array<{ email: string }>).map((r) => r.email);
     },
@@ -104,6 +116,8 @@ export const createOnboardingStore = (db: Db) => {
       if (store.mine(userId).some((r) => r.status === 'pending')) throw new OnboardingError('Bạn đã có một yêu cầu đang chờ duyệt.');
       const id = crypto.randomUUID();
       db.prepare('INSERT INTO tenant_requests (id, user_id, company_name, note, status, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, userId, name, note || null, 'pending', nowIso());
+      // Quản trị nền tảng tự tạo công ty cho mình: duyệt luôn.
+      if (store.isAdmin(userId)) return store.approve(userId, id).request;
       return getRequest(id)!;
     },
     cancel(userId: string, id: string) {

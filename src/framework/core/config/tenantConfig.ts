@@ -145,7 +145,8 @@ export const DEFAULT_TENANT_CONFIG: TenantConfig = {
   minSampleForLearnedDropRate: 30,
   negotiation: { enabled: false },
   language: 'vi',
-  research: { providers: ['kalodata'] },
+  // Mặc định dùng danh sách KOC công ty tự nhập (không cần API key); Kalodata là tùy chọn.
+  research: { providers: ['internal-list'] },
   llm: { provider: null }
 };
 

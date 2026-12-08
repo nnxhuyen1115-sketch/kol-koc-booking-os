@@ -5,6 +5,8 @@ import { createSecretStore, type SecretStore } from '../../src/framework/storage
 import { createTenantKeyring, parseMasterKey, type TenantKeyring } from '../../src/framework/storage/tenantKeys';
 import { createGeminiProvider } from '../../plugins/gemini';
 import { createKalodataProvider } from '../../plugins/kalodata';
+import { createInternalListProvider } from '../../plugins/internal-list';
+import { creatorListRepo } from '../../src/framework/storage/creatorListStore';
 import { createGmailChannel } from '../../plugins/gmail';
 import { createBrowserChatChannel } from '../../plugins/browser-chat';
 import { chromium } from 'playwright-core';
@@ -31,6 +33,8 @@ export const createFrameworkRuntime = (db: Db, env: NodeJS.ProcessEnv = process.
     registry.register(createMockChannelAdapter({ id: 'mock-mail', addressKind: 'email' }));
     registry.register(createMockLlmProvider());
   }
+  // Danh sách KOC của chính công ty: nguồn mặc định, không cần API key.
+  registry.register(createInternalListProvider({ load: (tenantId) => creatorListRepo(db, tenantId).list() }));
   // Kalodata: mỗi tenant nhập API key riêng; FRAMEWORK_KALODATA_SHARED_KEY=1 mới dùng KALODATA_API_KEY của server làm khóa chung.
   registry.register(createKalodataProvider({ sharedApiKey: env.FRAMEWORK_KALODATA_SHARED_KEY === '1' ? env.KALODATA_API_KEY?.trim() || undefined : undefined }));
   // Gemini: mỗi tenant nhập khóa riêng; chỉ khi FRAMEWORK_LLM_SHARED_KEY=1 mới dùng GEMINI_API_KEY của server làm khóa chung.

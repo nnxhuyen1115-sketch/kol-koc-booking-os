@@ -369,3 +369,65 @@ test('đăng ký công ty: người mới gửi yêu cầu → chỉ quản tr�
     await s.close();
   }
 });
+
+test('không cần API key: công ty tự nhập danh sách KOC → research mặc định dùng danh sách đó; công ty khác không thấy', async () => {
+  const s = await start();
+  const A = '/api/fw/tenants/acme';
+  try {
+    // Config mặc định (không đặt research.providers) → internal-list, không đòi secret nào.
+    await s.call('owner', 'PUT', `${A}/config`, { override: { channels: MOCK.channels, rateLimits: MOCK.rateLimits, trialSize: 2 } });
+    assert.deepEqual((await (await s.call('viewer', 'GET', `${A}/config`)).json()).config.research.providers, ['internal-list']);
+    const rows = Array.from({ length: 8 }, (_, i) => ({ name: `KOC Nội Bộ ${i}`, handle: `@noibo${i}`, category: 'balo du lịch', followers: `${20 + i}k`, gmv: i % 2 ? '80tr' : '', engagementRate: '4%', phone: `+8490000000${i}` }));
+    assert.equal((await s.call('viewer', 'POST', `${A}/creator-list/import`, { rows })).status, 403);
+    const imp = await (await s.call('owner', 'POST', `${A}/creator-list/import`, { rows: [...rows, { name: '' }] })).json();
+    assert.deepEqual([imp.added, imp.updated, imp.errors.length], [8, 0, 1]);
+    const again = await (await s.call('approver', 'POST', `${A}/creator-list/import`, { rows: rows.slice(0, 2) })).json();
+    assert.deepEqual([again.added, again.updated], [0, 2], 'nhập lại cùng handle thì cập nhật, không nhân đôi');
+    const list = await (await s.call('viewer', 'GET', `${A}/creator-list`)).json();
+    assert.equal(list.count, 8);
+    const c0 = list.creators.find((c: { externalId: string }) => c.externalId === 'noibo0');
+    assert.deepEqual([c0.metrics.followers, c0.metrics.gmv, c0.metrics.engagementRate], [20_000, null, 0.04]);
+    assert.deepEqual(c0.contacts.map((x: { channel: string; address: string }) => `${x.channel}:${x.address}`), ['zalo:0900000000', 'tiktok:https://www.tiktok.com/@noibo0']);
+    assert.equal((await (await s.call('other', 'GET', '/api/fw/tenants/globex/creator-list')).json()).count, 0);
+
+    // Research chạy được không cần key: GMV tối thiểu 0 = không lọc GMV.
+    const c = await (await s.call('owner', 'POST', `${A}/campaigns`, { templateId: 'seasonal-gifting', name: 'Hè' })).json();
+    await s.call('approver', 'POST', `${A}/campaigns/${c.id}/approve`, {});
+    const brief = await s.call('owner', 'PUT', `${A}/campaigns/${c.id}/brief`, { answers: { ageRange: '18-30', gmvMin: '0', gmvWindowDays: '30', category: 'balo du lịch', budgetPerKolMax: '3tr', collaborationTypes: 'hoa hồng', products: 'Balo', airDeadline: '20/12' } });
+    assert.equal(brief.status, 200, await brief.clone().text());
+    const out = await (await s.call('owner', 'POST', `${A}/campaigns/${c.id}/research`, {})).json();
+    assert.equal(out.added.length, 8);
+    assert.ok(out.added.every((x: { creator: { source: string } }) => x.creator.source === 'internal-list'));
+    assert.equal((await s.call('approver', 'DELETE', `${A}/creator-list`, {})).status, 403, 'chỉ owner xóa cả danh sách');
+    assert.equal((await s.call('owner', 'DELETE', `${A}/creator-list`, {})).status, 200);
+  } finally {
+    await s.close();
+  }
+});
+
+test('quản trị lần đầu: nhận quyền bằng mã in ở console (không cần email), mã dùng một lần; admin tạo công ty cho mình được duyệt ngay', async () => {
+  const logs: string[] = [];
+  const orig = console.log;
+  console.log = (...a: unknown[]) => void logs.push(a.join(' '));
+  let s: Awaited<ReturnType<typeof start>>;
+  try {
+    s = await start();
+  } finally {
+    console.log = orig;
+  }
+  try {
+    const token = logs.join('\n').match(/setup-admin\?token=([\w-]+)/)?.[1];
+    assert.ok(token, 'server in mã cài đặt khi chưa có quản trị');
+    assert.equal((await s.call('owner', 'GET', '/api/fw/setup-admin?token=sai')).status, 403);
+    assert.equal((await s.call(null, 'GET', `/api/fw/setup-admin?token=${token}`)).status, 401);
+    assert.equal((await s.call('viewer', 'GET', `/api/fw/setup-admin?token=${token}`)).status, 302);
+    assert.equal((await s.call('owner', 'GET', `/api/fw/setup-admin?token=${token}`)).status, 403, 'mã chỉ dùng một lần');
+    assert.equal((await (await s.call('viewer', 'GET', '/api/fw/me')).json()).isPlatformAdmin, true);
+    const r = await (await s.call('viewer', 'POST', '/api/fw/tenant-requests', { companyName: 'Công ty Của Tôi' })).json();
+    assert.equal(r.status, 'approved');
+    const me = await (await s.call('viewer', 'GET', '/api/fw/me')).json();
+    assert.ok(me.tenants.some((t: { tenantId: string; roles: string[] }) => t.tenantId === 'cong-ty-cua-toi' && t.roles.includes('owner')));
+  } finally {
+    await s!.close();
+  }
+});

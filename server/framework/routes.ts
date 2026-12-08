@@ -10,6 +10,7 @@ import type { FrameworkRuntime } from './bootstrap';
 import { campaignService, StateError } from '../../src/framework/app/campaignService';
 import { ResearchFailedError, researchService } from '../../src/framework/app/researchService';
 import { bookingService } from '../../src/framework/app/bookingService';
+import { creatorListRepo } from '../../src/framework/storage/creatorListStore';
 import { createOnboardingStore, NotPlatformAdminError, OnboardingError } from '../../src/framework/storage/onboardingStore';
 import crypto from 'node:crypto';
 import { InvalidTransitionError } from '../../src/framework/core/campaign/stateMachine';
@@ -139,6 +140,15 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
         sendError(res, e);
       }
     };
+  // Mã nhận quyền quản trị lần đầu: chỉ tồn tại khi chưa có quản trị nào; in ra console server (không qua email).
+  let setupToken: string | null = onboarding.adminCount() === 0 ? crypto.randomBytes(18).toString('base64url') : null;
+  if (setupToken) console.log(`[framework] Chưa có quản trị nền tảng. Đăng nhập Google rồi mở: /api/fw/setup-admin?token=${setupToken}`);
+  app.get('/api/fw/setup-admin', authed, (req: FrameworkRequest, res) => {
+    const ok = onboarding.claimFirstAdmin(req.fwUser!.userId, String(req.query.token ?? ''), setupToken);
+    if (!ok) return res.status(403).send('Mã không đúng hoặc nền tảng đã có quản trị.');
+    setupToken = null;
+    res.redirect('/?view=campaign-agent&admin=1');
+  });
   app.post('/api/fw/tenant-requests', authed, wrap((req) => onboarding.submit(req.fwUser!.userId, req.body ?? {})));
   app.post('/api/fw/tenant-requests/:id/cancel', authed, wrap((req) => (onboarding.cancel(req.fwUser!.userId, String(req.params.id)), { ok: true })));
   app.get('/api/fw/admin/tenant-requests', authed, wrap((req) => onboarding.list(req.fwUser!.userId, req.query.status === 'pending' ? 'pending' : undefined)));
@@ -357,6 +367,25 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
       return bsvc(req).resolveCandidate(cid(req), String(req.params.candidateId), status, typeof req.body?.note === 'string' ? req.body.note : undefined);
     })
   );
+  // ---------- Danh sách KOC của công ty (nguồn research không cần API key) ----------
+  app.get(`${T}/creator-list`, ...tenantRead, route((req) => {
+    const repo = creatorListRepo(db, req.fwTenant!.tenantId);
+    return { count: repo.count(), creators: repo.list(Math.min(Number(req.query.limit) || 200, 1000)) };
+  }));
+  app.post(`${T}/creator-list/import`, ...tenantRead, route((req) => {
+    assertCan(req.fwTenant!, 'campaign.write');
+    const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+    if (!rows.length) throw new Error('Không có dòng nào để nhập.');
+    const r = creatorListRepo(db, req.fwTenant!.tenantId).import(rows);
+    req.fwScope!.audit({ actorUserId: req.fwUser!.userId, action: 'creator_list.import', detail: { added: r.added, updated: r.updated, errors: r.errors.length } });
+    return r;
+  }));
+  app.delete(`${T}/creator-list`, ...tenantRead, route((req) => {
+    assertCan(req.fwTenant!, 'tenant.manage');
+    creatorListRepo(db, req.fwTenant!.tenantId).clear();
+    req.fwScope!.audit({ actorUserId: req.fwUser!.userId, action: 'creator_list.clear' });
+    return { ok: true };
+  }));
   app.get(`${T}/notifications`, ...tenantRead, route((req) => bsvc(req).notifications()));
   app.post(`${T}/notifications/:id/resolve`, ...tenantRead, route((req) => (bsvc(req).resolveNotification(Number(req.params.id)), { ok: true })));
 

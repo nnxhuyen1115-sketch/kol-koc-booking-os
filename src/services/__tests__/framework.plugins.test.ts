@@ -78,7 +78,7 @@ test('registry: resolve theo config tenant, đúng thứ tự kênh ưu tiên; t
   assert.deepEqual(p.channels.map((c) => c.id), ['mock-chat', 'mock-mail']);
   assert.equal(p.llm?.id, 'mock-llm');
   assert.equal(reg.resolveForTenant({ ...cfg, llm: { provider: null } }).llm, null);
-  assert.throws(() => reg.resolveForTenant(DEFAULT_TENANT_CONFIG), (e: unknown) => e instanceof PluginNotAvailableError && e.missing.includes('research/kalodata') && e.missing.includes('channel/zalo'));
+  assert.throws(() => reg.resolveForTenant(DEFAULT_TENANT_CONFIG), (e: unknown) => e instanceof PluginNotAvailableError && e.missing.includes('research/internal-list') && e.missing.includes('channel/zalo'));
 });
 
 test('secret: plugin chỉ đọc được namespace của mình và chỉ của tenant đang chạy', () => {

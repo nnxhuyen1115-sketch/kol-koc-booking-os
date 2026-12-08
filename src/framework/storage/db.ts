@@ -266,6 +266,16 @@ const MIGRATIONS: string[] = [
   );
   CREATE UNIQUE INDEX tenant_requests_one_pending ON tenant_requests(user_id) WHERE status = 'pending';
   CREATE INDEX tenant_requests_status ON tenant_requests(status, created_at);
+  `,
+  // 8: danh sách KOC riêng của công ty (nguồn research không cần API key).
+  `
+  CREATE TABLE tenant_creators (
+    tenant_id   TEXT NOT NULL REFERENCES tenants(tenant_id),
+    external_id TEXT NOT NULL,
+    data        TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, external_id)
+  );
   `
 ];
 

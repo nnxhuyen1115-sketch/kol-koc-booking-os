@@ -51,7 +51,8 @@ export const scoreCreator = (c: Creator, criteria: BriefCriteria): { score: numb
  */
 export const passesCriteria = (c: Creator, q: ResearchQuery): boolean => {
   if (q.excludeExternalIds.includes(c.externalId)) return false;
-  if (q.gmvMin != null && (c.metrics.gmv == null || c.metrics.gmv < q.gmvMin)) return false;
+  // gmvMin = 0 nghĩa là không yêu cầu GMV (danh sách nội bộ thường không có số liệu GMV).
+  if (q.gmvMin != null && q.gmvMin > 0 && (c.metrics.gmv == null || c.metrics.gmv < q.gmvMin)) return false;
   if (q.followersMin != null && (c.metrics.followers ?? 0) < q.followersMin) return false;
   if (q.engagementMin != null && (c.metrics.engagementRate ?? 0) < q.engagementMin) return false;
   const want = parseAge(q.ageRange);
