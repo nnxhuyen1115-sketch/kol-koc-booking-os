@@ -43,7 +43,6 @@ const CampaignAgentPage = lazy(() => import('./pages/CampaignAgentPage').then((m
 const AIAgentCenterPage = lazy(() => import('./pages/AIAgentCenterPage').then((m) => ({ default: m.AIAgentCenterPage })));
 const DataHubPage = lazy(() => import('./pages/DataHubPage').then((m) => ({ default: m.DataHubPage })));
 const BookingRoomPage = lazy(() => import('./pages/BookingRoomPage').then((m) => ({ default: m.BookingRoomPage })));
-import { FloatingTeamChat } from './components/common/FloatingTeamChat';
 
 // Copilot & modals are also deferred until the user actually opens them.
 import type { CopilotContext } from './components/common/BookingCopilotDrawer';
@@ -1030,7 +1029,6 @@ function AppContent() {
         isOpen={isCopilotOpen}
         onClick={() => handleOpenCopilot()}
       />
-      <FloatingTeamChat currentUser={currentUser} onShowToast={showToast} />
 
       {/* Booking Copilot AI Drawer */}
       <Suspense fallback={null}>

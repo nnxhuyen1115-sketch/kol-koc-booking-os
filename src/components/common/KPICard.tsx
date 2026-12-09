@@ -45,8 +45,8 @@ export const KPICard: React.FC<KPICardProps> = ({
     <div
       id={id}
       onClick={onClick}
-      className={`group relative bg-white rounded-2xl border border-slate-200/80 border-t-[3px] ${accentClass} p-4 transition-all duration-200 hover:shadow-md hover:bg-slate-50/50 min-w-0 min-h-[110px] flex flex-col justify-between ${
-        onClick ? 'cursor-pointer hover:-translate-y-0.5' : ''
+      className={`group relative bg-white rounded-2xl border border-slate-200/80 p-4 transition-all duration-200 hover:border-rose-200 min-w-0 min-h-[110px] flex flex-col justify-between ${
+        onClick ? 'cursor-pointer' : ''
       }`}
     >
       <div className="flex items-start justify-between gap-2">
@@ -60,8 +60,8 @@ export const KPICard: React.FC<KPICardProps> = ({
             </span>
           )}
         </div>
-        <div className={`p-2 rounded-xl ${iconBgColor} transition-transform group-hover:scale-105 duration-200 shrink-0 mt-0.5 shadow-2xs ring-1 ring-black/5`}>
-          <Icon className={`w-4 h-4 ${iconTextColor}`} />
+        <div className={`p-2 rounded-xl bg-rose-50 shrink-0 mt-0.5`}>
+          <Icon className={`w-4 h-4 text-rose-600`} />
         </div>
       </div>
 

@@ -73,13 +73,13 @@ export const FloatingTeamChat: React.FC<Props> = ({ currentUser, onShowToast }) 
   return (
     <>
       <div className={`fixed bottom-[170px] right-4 z-50 transition-all duration-200 ${open ? 'pointer-events-none scale-95 opacity-0' : 'opacity-100'}`}>
-        <button aria-label="Mở Team Chat" title="Team Chat" onClick={() => setOpen(true)} className="flex h-11 w-11 items-center justify-center rounded-full border border-rose-400 bg-rose-500 text-white shadow-lg shadow-rose-200/70 transition-all hover:-translate-y-0.5 hover:bg-rose-600 hover:shadow-xl active:translate-y-0 active:scale-95 sm:h-12 sm:w-12">
+        <button aria-label="Mở Team Chat" title="Team Chat" onClick={() => setOpen(true)} className="flex h-11 w-11 items-center justify-center rounded-full border border-rose-400 bg-rose-500 text-white transition-all hover:-translate-y-0.5 hover:bg-rose-600 active:translate-y-0 active:scale-95 sm:h-12 sm:w-12">
           <MessageCircle className="h-5 w-5" />
         </button>
       </div>
 
       {open && (
-        <div className="fixed bottom-[145px] right-5 z-50 flex h-[min(560px,calc(100vh-170px))] w-[min(360px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl animate-[chatIn_.18s_ease-out]">
+        <div className="fixed bottom-[145px] right-5 z-50 flex h-[min(560px,calc(100vh-170px))] w-[min(360px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white animate-[chatIn_.18s_ease-out]">
           <header className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-3">
             <div className="flex items-center gap-2"><div className="rounded-xl bg-rose-500 p-2 text-white"><MessageCircle className="h-4 w-4" /></div><div><div className="text-sm font-bold text-slate-900">Team Chat</div><div className="text-[10px] text-slate-500">Trao đổi công việc cùng team</div></div></div>
             <div className="flex items-center gap-1"><button onClick={() => setSearching((value) => !value)} className="rounded-lg p-2 text-slate-400 hover:bg-white" aria-label="Tìm kiếm Team Chat"><Search className="h-4 w-4" /></button><button onClick={() => setOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-white" aria-label="Thu gọn Team Chat"><Minimize2 className="h-4 w-4" /></button><button onClick={() => setOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-white" aria-label="Đóng Team Chat"><X className="h-4 w-4" /></button></div>

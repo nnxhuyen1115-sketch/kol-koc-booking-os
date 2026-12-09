@@ -50,14 +50,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ activeCompany, boo
   }, [activeCompany.id, bookings]);
 
   const health = [
-    { label: 'Hoàn tất vận đơn', value: percent(data.tracking, data.total), count: `${data.tracking}/${data.total}`, color: 'bg-cyan-500', text: 'text-cyan-700', surface: 'bg-cyan-50' },
-    { label: 'Tỷ lệ nội dung đã Air', value: percent(data.aired, data.total), count: `${data.aired}/${data.total}`, color: 'bg-emerald-500', text: 'text-emerald-700', surface: 'bg-emerald-50' },
+    { label: 'Hoàn tất vận đơn', value: percent(data.tracking, data.total), count: `${data.tracking}/${data.total}`, color: 'bg-rose-500', text: 'text-rose-700', surface: 'bg-rose-50' },
+    { label: 'Tỷ lệ nội dung đã Air', value: percent(data.aired, data.total), count: `${data.aired}/${data.total}`, color: 'bg-rose-500', text: 'text-rose-700', surface: 'bg-rose-50' },
     { label: 'Sẵn sàng Code Ads', value: percent(data.ads, data.total), count: `${data.ads}/${data.total}`, color: 'bg-violet-500', text: 'text-violet-700', surface: 'bg-violet-50' }
   ];
   const funnel = [
     { label: 'Tổng booking', value: data.total, color: 'bg-rose-400' },
-    { label: 'Có vận đơn', value: data.tracking, color: 'bg-cyan-400' },
-    { label: 'Đã Air', value: data.aired, color: 'bg-emerald-400' },
+    { label: 'Có vận đơn', value: data.tracking, color: 'bg-rose-400' },
+    { label: 'Đã Air', value: data.aired, color: 'bg-rose-400' },
     { label: 'Code Ads', value: data.ads, color: 'bg-violet-400' }
   ];
   const chartMax = Math.max(data.total, 1);
@@ -68,11 +68,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ activeCompany, boo
         <div className="flex flex-wrap items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
           <div>
             <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-rose-500">
-              <BriefcaseBusiness className="h-3.5 w-3.5" /> Executive overview
+              <BriefcaseBusiness className="h-3.5 w-3.5" /> Tổng quan điều hành
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-2xl font-bold tracking-tight text-slate-950">Trung tâm điều hành Booking</h1>
-              <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">{activeCompany.name}</span>
+              <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">{activeCompany.name}</span>
             </div>
             <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-slate-500">Theo dõi hiệu suất creator, tiến độ vận hành và mức độ sẵn sàng thương mại trên một màn hình.</p>
           </div>
@@ -83,7 +83,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ activeCompany, boo
         </div>
         <div className="grid grid-cols-1 divide-y divide-slate-100 bg-slate-50/60 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
           <div className="flex items-center gap-3 px-6 py-3.5"><div className="rounded-xl bg-rose-50 p-2 text-rose-500"><Target className="h-4 w-4" /></div><div><div className="text-[10px] uppercase tracking-wider text-slate-400">Trạng thái hệ thống</div><div className="text-xs font-bold text-slate-800">Sẵn sàng vận hành</div></div></div>
-          <div className="flex items-center gap-3 px-6 py-3.5"><div className="rounded-xl bg-cyan-50 p-2 text-cyan-600"><Truck className="h-4 w-4" /></div><div><div className="text-[10px] uppercase tracking-wider text-slate-400">Cần xử lý</div><div className="text-xs font-bold text-slate-800">{data.missingTracking} booking thiếu vận đơn</div></div></div>
+          <div className="flex items-center gap-3 px-6 py-3.5"><div className="rounded-xl bg-rose-50 p-2 text-rose-600"><Truck className="h-4 w-4" /></div><div><div className="text-[10px] uppercase tracking-wider text-slate-400">Cần xử lý</div><div className="text-xs font-bold text-slate-800">{data.missingTracking} booking thiếu vận đơn</div></div></div>
           <div className="flex items-center gap-3 px-6 py-3.5"><div className="rounded-xl bg-violet-50 p-2 text-violet-600"><ArrowUpRight className="h-4 w-4" /></div><div><div className="text-[10px] uppercase tracking-wider text-slate-400">Tiến độ nội dung</div><div className="text-xs font-bold text-slate-800">{percent(data.aired, data.total)}% đã Air</div></div></div>
         </div>
       </header>
@@ -94,12 +94,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ activeCompany, boo
           <button onClick={() => onNavigate('analytics')} className="flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-700">Xem phân tích <ArrowUpRight className="h-3.5 w-3.5" /></button>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <KPICard title="Tổng booking" value={data.total} comparisonText="Bản ghi đang quản lý" icon={ClipboardCheck} iconBgColor="bg-amber-50" iconTextColor="text-amber-600" onClick={() => onNavigate('booking-operations')} />
+          <KPICard title="Tổng booking" value={data.total} comparisonText="Bản ghi đang quản lý" icon={ClipboardCheck} iconBgColor="bg-rose-50" iconTextColor="text-rose-600" onClick={() => onNavigate('booking-operations')} />
           <KPICard title="Creator duy nhất" value={data.creators} comparisonText="Theo Creator ID" icon={Users} iconBgColor="bg-pink-50" iconTextColor="text-pink-600" onClick={() => onNavigate('creators')} />
-          <KPICard title="Có mã vận đơn" value={data.tracking} comparisonText={`${data.missingTracking} chưa có mã vận đơn`} icon={Truck} iconBgColor="bg-cyan-50" iconTextColor="text-cyan-600" onClick={() => onNavigate('booking-operations')} />
-          <KPICard title="Đã Air" value={data.aired} comparisonText="Đã xuất bản nội dung" icon={Video} iconBgColor="bg-emerald-50" iconTextColor="text-emerald-700" onClick={() => onNavigate('booking-operations')} />
+          <KPICard title="Có mã vận đơn" value={data.tracking} comparisonText={`${data.missingTracking} chưa có mã vận đơn`} icon={Truck} iconBgColor="bg-rose-50" iconTextColor="text-rose-600" onClick={() => onNavigate('booking-operations')} />
+          <KPICard title="Đã Air" value={data.aired} comparisonText="Đã xuất bản nội dung" icon={Video} iconBgColor="bg-rose-50" iconTextColor="text-rose-700" onClick={() => onNavigate('booking-operations')} />
           <KPICard title="Có Code Ads" value={data.ads} comparisonText="Sẵn sàng quảng cáo" icon={Package} iconBgColor="bg-violet-50" iconTextColor="text-violet-600" onClick={() => onNavigate('booking-operations')} />
-          <KPICard title="Chỉ số thương mại" value="—" comparisonText="Chờ dữ liệu doanh thu" icon={Plus} iconBgColor="bg-orange-50" iconTextColor="text-orange-500" isOptional />
+          <KPICard title="Chỉ số thương mại" value="—" comparisonText="Chờ dữ liệu doanh thu" icon={Plus} iconBgColor="bg-rose-50" iconTextColor="text-rose-500" isOptional />
         </div>
       </section>
 
