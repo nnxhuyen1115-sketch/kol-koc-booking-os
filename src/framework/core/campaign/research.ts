@@ -37,10 +37,16 @@ export const scoreCreator = (c: Creator, criteria: BriefCriteria): { score: numb
   parts.push([10, c.metrics.avgViews == null ? null : Math.min(1, c.metrics.avgViews / 50_000)]);
   const age = parseAge(c.metrics.ageRange);
   parts.push([5, !age || !criteria.ageRange ? null : age.max >= criteria.ageRange.min && age.min <= criteria.ageRange.max ? 1 : 0]);
+  const missing = parts.filter(([, v]) => v == null).length;
+  if (missing >= 3) reasons.push(`Thiếu ${missing}/6 chỉ số, điểm kém tin cậy`);
+  // Tỷ lệ chuyển đổi: nhiều nguồn không có, nên chỉ cộng điểm khi có số liệu (không tính là thiếu).
+  const cvr = c.metrics.conversionRate;
+  if (cvr != null) {
+    parts.push([10, Math.min(1, cvr / 0.05)]);
+    if (cvr >= 0.03) reasons.push('Chuyển đổi tốt');
+  }
   const avail = parts.filter(([, v]) => v != null);
   const weight = avail.reduce((s, [w]) => s + w, 0);
-  const missing = parts.length - avail.length;
-  if (missing >= 3) reasons.push(`Thiếu ${missing}/6 chỉ số, điểm kém tin cậy`);
   if (!weight) return { score: 0, reasons };
   return { score: Math.round((avail.reduce((s, [w, v]) => s + w * (v as number), 0) / weight) * 100), reasons };
 };
@@ -115,7 +121,7 @@ export const rankCreators = (found: Creator[], query: ResearchQuery, criteria: B
   };
 };
 
-export type CandidateSortKey = 'score' | 'gmv' | 'followers' | 'engagementRate' | 'displayName';
+export type CandidateSortKey = 'score' | 'gmv' | 'followers' | 'engagementRate' | 'conversionRate' | 'displayName';
 
 export interface CandidateQuery {
   search?: string;
@@ -138,7 +144,9 @@ export const queryCandidates = (list: Candidate[], q: CandidateQuery = {}): Cand
           ? c.creator.metrics.followers ?? -1
           : q.sortBy === 'engagementRate'
             ? c.creator.metrics.engagementRate ?? -1
-            : c.score;
+            : q.sortBy === 'conversionRate'
+              ? c.creator.metrics.conversionRate ?? -1
+              : c.score;
   const dir = q.dir === 'asc' ? 1 : -1;
   return list
     .filter((c) => !term || norm(c.creator.displayName).includes(term) || norm(c.creator.handle ?? '').includes(term))

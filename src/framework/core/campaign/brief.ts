@@ -195,3 +195,24 @@ export const criteriaToQuery = (criteria: BriefCriteria, template: CampaignTempl
   excludeExternalIds,
   limit
 });
+
+/** 1500000 → "1,5tr", 800000 → "800k" (parseBriefAnswers đọc lại được). */
+export const formatVnd = (n: number): string => {
+  if (n >= 1_000_000) return `${+(n / 1_000_000).toFixed(2)}tr`.replace('.', ',');
+  if (n >= 1000) return `${Math.round(n / 1000)}k`;
+  return String(Math.round(n));
+};
+
+const COLLAB_VI: Record<CollaborationType, string> = { paid: 'có phí', commission: 'hoa hồng', gifting: 'gửi sản phẩm' };
+
+/** Điền sẵn brief từ sản phẩm + hướng đã chọn ở bước gợi ý (campaign cũ không có thì trả {}). */
+export const briefPrefillFromDirection = (c: Pick<Campaign, 'product' | 'direction'>): Record<string, string> => {
+  const out: Record<string, string> = {};
+  if (c.product?.category) out.category = c.product.category;
+  if (c.product?.name) out.products = c.product.name;
+  if (c.direction) {
+    out.budgetPerKolMax = formatVnd(c.direction.budgetPerKolVnd);
+    if (c.direction.collaboration.length) out.collaborationTypes = c.direction.collaboration.map((x) => COLLAB_VI[x]).join(', ');
+  }
+  return out;
+};

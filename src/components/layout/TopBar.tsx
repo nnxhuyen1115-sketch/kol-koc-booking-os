@@ -3,6 +3,7 @@ import {
   ChevronDown,
   Search,
   Bell,
+  Menu,
   HelpCircle,
   Plus,
   Check,
@@ -108,6 +109,8 @@ interface TopBarProps {
   onSelectCompany?: (company: Company) => void;
   onSwitchCompany?: (company: Company) => void;
   onOpenAddCompany?: () => void;
+  /** Mở menu trái (chỉ hiện nút trên màn hình nhỏ). */
+  onOpenMenu?: () => void;
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
   onOpenHelpModal?: () => void;
@@ -145,6 +148,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSelectCompany,
   onSwitchCompany,
   onOpenAddCompany = () => {},
+  onOpenMenu,
   searchQuery,
   onSearchChange,
   onOpenHelpModal,
@@ -311,7 +315,12 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <header className="h-16 border-b border-slate-200/80 bg-white/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30 shadow-[0_1px_12px_rgba(15,23,42,0.025)]">
       {/* Left: Workspace Switcher */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3">
+        {onOpenMenu && (
+          <button type="button" aria-label="Mở menu" onClick={onOpenMenu} className="lg:hidden rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50">
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
         <div className="relative" ref={dropdownRef}>
           <button
             id="workspace-switcher-button"

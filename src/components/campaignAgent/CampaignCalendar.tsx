@@ -53,12 +53,10 @@ export const CampaignCalendar: React.FC<Props> = ({ T, suggestions, canWrite, is
         <CalendarEditor T={T} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); onCalendarSaved(); }} toast={toast} />
       ) : (
         <>
-          <p className="text-[11px] text-slate-500 mb-3">
-            Agent gợi ý theo lịch mùa vụ của công ty. Số cần liên hệ tính theo tỷ lệ drop của chính công ty bạn. Tạo đề xuất xong vẫn phải được duyệt mới sang bước brief.
-          </p>
+          <p className="text-[11px] text-slate-500 mb-3">Theo lịch mùa vụ của công ty. Tạo xong vẫn phải được duyệt mới sang bước brief.</p>
           {total === 0 && <p className="text-xs text-slate-400">Lịch mùa vụ đang trống. {isOwner ? 'Bấm "Sửa lịch mùa vụ" để thêm mốc.' : 'Nhờ chủ công ty thêm mốc.'}</p>}
           <div className="grid sm:grid-cols-2 2xl:grid-cols-3 gap-2.5">
-            {months.map((m) => (
+            {months.filter((m) => m.items.length > 0 || m.isCurrent).map((m) => (
               <div key={m.key} className={`rounded-xl border p-2.5 ${m.isCurrent ? 'border-rose-200 bg-rose-50/40' : 'border-slate-100 bg-slate-50/40'}`}>
                 <div className="flex items-center justify-between mb-1.5">
                   <span className={`text-xs font-bold ${m.isCurrent ? 'text-rose-700' : 'text-slate-700'}`}>{m.label}{m.isCurrent ? ' · tháng này' : ''}</span>
@@ -96,6 +94,9 @@ export const CampaignCalendar: React.FC<Props> = ({ T, suggestions, canWrite, is
               </div>
             ))}
           </div>
+          {total > 0 && months.some((m) => m.items.length === 0 && !m.isCurrent) && (
+            <p className="mt-2.5 text-[11px] text-slate-400">Không có mốc: {months.filter((m) => m.items.length === 0 && !m.isCurrent).map((m) => m.label.replace('Tháng ', 'T')).join(', ')}.</p>
+          )}
         </>
       )}
     </section>

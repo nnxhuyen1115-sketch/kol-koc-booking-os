@@ -10,6 +10,8 @@ export interface ChannelRateLimit {
   minDelaySec: number;
   maxDelaySec: number;
   batchSize: number;
+  /** Nghỉ dài sau mỗi lô batchSize tin (giây); không đặt thì 900 giây. */
+  batchPauseSec?: number;
 }
 
 export type BriefQuestionKind = 'ageRange' | 'money' | 'gmv' | 'days' | 'text' | 'collaboration';
@@ -244,6 +246,7 @@ export const validateTenantConfig = (cfg: unknown): string[] => {
       if (!isObj(r) || !isInt(r.perHour, 1) || !isInt(r.perDay, 1) || r.perDay < r.perHour) err(p, 'cần perHour ≥ 1 và perDay ≥ perHour');
       else if (!isInt(r.minDelaySec, 0) || !isInt(r.maxDelaySec, 0) || r.minDelaySec > r.maxDelaySec) err(p, 'cần 0 ≤ minDelaySec ≤ maxDelaySec');
       else if (!isInt(r.batchSize, 1)) err(p, 'batchSize phải ≥ 1');
+      else if (r.batchPauseSec !== undefined && !isInt(r.batchPauseSec, 0)) err(p, 'batchPauseSec phải ≥ 0');
     }
   }
 

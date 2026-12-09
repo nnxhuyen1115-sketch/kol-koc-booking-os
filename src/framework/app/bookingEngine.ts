@@ -1,6 +1,6 @@
 import { applyQuote, isFollowUpDue, isNoResponse, markNoResponse } from '../core/campaign/dropMath';
 import { attemptKey, type BookingAttempt, type Campaign } from '../core/campaign/model';
-import { classifyReply, composeMessage, randomDelayMs, rateLimitWait } from '../core/booking/messaging';
+import { classifyReply, composeMessage, nextSendDelayMs, rateLimitWait } from '../core/booking/messaging';
 import type { TenantConfig } from '../core/config/tenantConfig';
 import {
   ChannelRestrictedError,
@@ -263,7 +263,8 @@ export const bookingEngine = (deps: AppDeps, tenantId: string) => {
               : { ...fresh, followUpCount: p.sequence, lastContactedAt: sent.sentAt }
           );
           channels.bumpErrors(p.channel, p.accountId, true);
-          channels.setNextSendAt(p.channel, p.accountId, new Date(now().getTime() + randomDelayMs(limit)));
+          // Gửi theo lô nhỏ: hết lô thì nghỉ dài, trong lô thì delay ngẫu nhiên.
+          channels.setNextSendAt(p.channel, p.accountId, new Date(now().getTime() + nextSendDelayMs(limit, repo.sentWindow(p.channel, now()).lastDay)));
         });
         return { outcome: 'done' };
       } catch (e) {

@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
-import { buildBriefQuestions, llmQuestionGenerator, parseBriefAnswers, ruleBasedQuestionGenerator } from '../core/campaign/brief';
+import { briefPrefillFromDirection, buildBriefQuestions, llmQuestionGenerator, parseBriefAnswers, ruleBasedQuestionGenerator } from '../core/campaign/brief';
 import { suggestDropRate } from '../core/campaign/dropMath';
 import { newCampaign, retarget } from '../core/campaign/factory';
+import { suggestDirections, type DirectionSuggestion, type ProductInfo } from '../core/campaign/directions';
 import type { Campaign, CampaignBrief } from '../core/campaign/model';
 import { suggestCampaigns } from '../core/campaign/suggest';
 import { effectiveTemplates, type CampaignTemplate } from '../core/campaign/templates';
@@ -14,6 +15,17 @@ import { tx, type Db } from '../storage/db';
 import { createPluginContext, type PluginContextDeps } from '../storage/pluginContext';
 import { templateRepo } from '../storage/templateStore';
 import { tenantScope } from '../storage/tenantStore';
+
+export interface CampaignProgress {
+  approved: number;
+  contacted: number;
+  replied: number;
+  confirmed: number;
+  noResponse: number;
+  overBudget: number;
+  declined: number;
+  needsHuman: number;
+}
 
 export interface AppDeps {
   db: Db;
@@ -38,6 +50,8 @@ export interface CreateCampaignInput {
   period?: { start: string; end: string };
   goal?: string;
   targetConfirmed?: number;
+  product?: Campaign['product'];
+  direction?: Campaign['direction'];
 }
 
 const DAY_MS = 86_400_000;
@@ -56,6 +70,13 @@ export const campaignService = (deps: AppDeps, actor: TenantContext) => {
   const templates = () => effectiveTemplates(tplRepo.list());
   const template = (id: string | null) => (id ? templates().find((t) => t.id === id) ?? null : null);
   const tenantDropRate = (cfg: TenantConfig) => suggestDropRate(repo.finishedCandidates(), cfg);
+
+  const cleanProduct = (p: ProductInfo): ProductInfo => {
+    const name = String(p?.name ?? '').trim();
+    if (!p || !String(p.id ?? '').trim() || name.length < 2) throw new StateError('Cần chọn sản phẩm (có tên).');
+    const price = typeof p.price === 'number' && Number.isFinite(p.price) && p.price > 0 ? p.price : null;
+    return { id: String(p.id).slice(0, 80), name: name.slice(0, 120), category: String(p.category ?? '').trim().slice(0, 80), price };
+  };
 
   const mustStatus = (c: Campaign, status: Campaign['status'], action: string) => {
     if (c.status !== status) throw new StateError(`Chỉ ${action} khi campaign ở bước ${status} (hiện tại: ${c.status}).`);
@@ -76,6 +97,30 @@ export const campaignService = (deps: AppDeps, actor: TenantContext) => {
     removeTemplate(id: string) {
       assertCan(actor, 'tenant.manage');
       tplRepo.remove(id, actor.userId);
+    },
+
+    /**
+     * Tiến độ gọn cho thẻ campaign ở màn chính: chỉ đếm người ĐÃ ĐƯỢC DUYỆT vào danh sách.
+     * Drop tách rõ: không trả lời / vượt ngân sách (từ chối thẳng tính riêng).
+     */
+    progress(): Record<string, CampaignProgress> {
+      assertCan(actor, 'tenant.read');
+      const out: Record<string, CampaignProgress> = {};
+      for (const c of repo.listCampaigns()) {
+        const approved = repo.listCandidates(c.id).filter((x) => x.approved);
+        const count = (...st: string[]) => approved.filter((x) => st.includes(x.status)).length;
+        out[c.id] = {
+          approved: approved.length,
+          contacted: approved.filter((x) => x.status !== 'pending').length,
+          replied: count('replied', 'confirmed', 'over_budget', 'declined'),
+          confirmed: count('confirmed'),
+          noResponse: count('no_response'),
+          overBudget: count('over_budget'),
+          declined: count('declined'),
+          needsHuman: approved.filter((x) => x.needsHuman).length
+        };
+      }
+      return out;
     },
 
     // ---------- Gợi ý + tạo campaign ----------
@@ -105,6 +150,8 @@ export const campaignService = (deps: AppDeps, actor: TenantContext) => {
           period: { start, end },
           goal: input.goal ?? tpl?.defaults.goal ?? '',
           targetConfirmed: input.targetConfirmed ?? tpl?.defaults.targetConfirmed ?? 0,
+          product: input.product,
+          direction: input.direction,
           createdBy: actor.userId
         },
         cfg,
@@ -112,6 +159,37 @@ export const campaignService = (deps: AppDeps, actor: TenantContext) => {
         today
       );
       return repo.createCampaign(c);
+    },
+
+    /** Gợi ý 2–5 hướng booking cho (tháng, sản phẩm) của công ty này. Chỉ đọc, không tạo gì. */
+    directions(month: string, product: ProductInfo): DirectionSuggestion[] {
+      assertCan(actor, 'tenant.read');
+      return suggestDirections({ tenantId: actor.tenantId, month, product: cleanProduct(product), cfg: config(), templates: templates(), history: repo.finishedCandidates(), campaigns: repo.listCampaigns(), now: now() });
+    },
+
+    /**
+     * Tạo campaign (SUGGESTED) từ một hướng gợi ý. Con số luôn tính lại ở server, client chỉ được
+     * chỉnh nhanh số người cần chốt và ngân sách mỗi người. Chưa duyệt thì chưa gửi gì.
+     */
+    createFromDirection(input: { month: string; product: ProductInfo; directionId: string; targetConfirmed?: number; budgetPerKolVnd?: number }): Campaign {
+      assertCan(actor, 'campaign.write');
+      const product = cleanProduct(input.product);
+      const d = this.directions(input.month, product).find((x) => x.id === input.directionId);
+      if (!d) throw new StateError('Hướng gợi ý này không có cho tháng và sản phẩm đã chọn.');
+      if (d.alreadyCreated) throw new StateError('Đã tạo campaign cho hướng này rồi.');
+      const budget = input.budgetPerKolVnd ?? d.budget.perKolVnd;
+      if (!Number.isFinite(budget) || budget < 0) throw new StateError('Ngân sách mỗi người không hợp lệ.');
+      return this.createCampaign({
+        name: `${d.title} · ${product.name}`,
+        templateId: d.templateId,
+        campaignType: d.campaignType,
+        eventKey: d.eventKey,
+        period: d.period,
+        goal: d.goal,
+        targetConfirmed: input.targetConfirmed ?? d.targetConfirmed,
+        product,
+        direction: { id: d.id, title: d.title, reason: d.reason, kolType: d.kolType, collaboration: d.collaboration, budgetPerKolVnd: Math.round(budget) }
+      });
     },
 
     createFromSuggestion(eventKey: string): Campaign {
@@ -122,12 +200,17 @@ export const campaignService = (deps: AppDeps, actor: TenantContext) => {
     },
 
     /** Checkpoint 1 — chỉnh sửa đề xuất (chỉ khi còn SUGGESTED); số cần liên hệ tự tính lại. */
-    editSuggestion(campaignId: string, edit: Partial<Pick<Campaign, 'name' | 'goal' | 'period' | 'targetConfirmed'>>): Campaign {
+    editSuggestion(campaignId: string, edit: Partial<Pick<Campaign, 'name' | 'goal' | 'period' | 'targetConfirmed'>> & { budgetPerKolVnd?: number }): Campaign {
       assertCan(actor, 'campaign.write');
       const c = repo.mustCampaign(campaignId);
       mustStatus(c, 'SUGGESTED', 'chỉnh sửa đề xuất');
       let next: Campaign = { ...c, ...(edit.name ? { name: edit.name.trim() } : {}), ...(edit.goal !== undefined ? { goal: edit.goal } : {}), ...(edit.period ? { period: edit.period } : {}) };
       if (edit.targetConfirmed !== undefined) next = retarget(next, edit.targetConfirmed);
+      if (edit.budgetPerKolVnd !== undefined) {
+        if (!next.direction) throw new StateError('Campaign này không có hướng gợi ý để chỉnh ngân sách.');
+        if (!Number.isFinite(edit.budgetPerKolVnd) || edit.budgetPerKolVnd < 0) throw new StateError('Ngân sách mỗi người không hợp lệ.');
+        next = { ...next, direction: { ...next.direction, budgetPerKolVnd: Math.round(edit.budgetPerKolVnd) } };
+      }
       const saved = repo.saveCampaign(next);
       scope.audit({ actorUserId: actor.userId, action: 'campaign.edit', targetType: 'campaign', targetId: campaignId, detail: { fields: Object.keys(edit) } });
       return saved;
@@ -151,7 +234,8 @@ export const campaignService = (deps: AppDeps, actor: TenantContext) => {
       mustStatus(c, 'BRIEFING', 'soạn brief');
       const tpl = template(c.templateId);
       const saved = repo.getBrief(campaignId);
-      const prefill = { ...(tpl?.briefPrefill ?? {}), ...(saved?.answers ?? {}) };
+      // Ưu tiên: câu đã lưu > hướng/sản phẩm đã chọn > mẫu template.
+      const prefill = { ...(tpl?.briefPrefill ?? {}), ...briefPrefillFromDirection(c), ...(saved?.answers ?? {}) };
       const cfg = config();
       if (cfg.defaultBudgetPerKolVnd != null && !prefill.budgetPerKolMax) prefill.budgetPerKolMax = String(cfg.defaultBudgetPerKolVnd);
       if (c.briefQuestions) return { questions: c.briefQuestions, prefill, generatedBy: 'saved' };

@@ -92,3 +92,17 @@ export const rateLimitWait = (
 
 export const randomDelayMs = (limit: ChannelRateLimit, rng: () => number = Math.random) =>
   Math.round((limit.minDelaySec + rng() * (limit.maxDelaySec - limit.minDelaySec)) * 1000);
+
+export const DEFAULT_BATCH_PAUSE_SEC = 900;
+
+/**
+ * Khoảng chờ trước tin kế tiếp: gửi theo lô nhỏ. Hết một lô (sentToday chia hết cho batchSize) thì nghỉ dài
+ * batchPauseSec (± 25% ngẫu nhiên); còn lại là delay ngẫu nhiên giữa hai tin.
+ */
+export const nextSendDelayMs = (limit: ChannelRateLimit, sentToday: number, rng: () => number = Math.random) => {
+  if (sentToday > 0 && sentToday % limit.batchSize === 0) {
+    const pause = limit.batchPauseSec ?? DEFAULT_BATCH_PAUSE_SEC;
+    return Math.max(randomDelayMs(limit, rng), Math.round(pause * (0.75 + rng() * 0.5) * 1000));
+  }
+  return randomDelayMs(limit, rng);
+};

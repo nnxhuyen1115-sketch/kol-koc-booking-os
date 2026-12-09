@@ -51,6 +51,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       title: 'Tổng quan',
       items: [
+        { id: 'campaign-agent', label: 'Booking AI', icon: Bot, color: 'text-rose-500' },
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, color: 'text-violet-600' },
         { id: 'analytics', label: 'Analytics', icon: BarChart3, color: 'text-fuchsia-500' }
       ]
@@ -68,7 +69,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       title: 'Tiếp cận & AI',
       items: [
         { id: 'outreach', label: 'Outreach', icon: Send, color: 'text-indigo-500', badge: outreachCount > 0 ? outreachCount.toString() : undefined, badgeColor: 'bg-indigo-100 text-indigo-700' },
-        { id: 'campaign-agent', label: 'Campaign Agent', icon: Bot, color: 'text-rose-500' },
         { id: 'agents', label: 'AI Agents', icon: Sparkles, color: 'text-violet-600', badge: 'New', badgeColor: 'bg-violet-600 text-white' }
       ]
     },

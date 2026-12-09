@@ -14,6 +14,8 @@ export interface CreatorMetrics {
   gmvWindowDays: number | null;
   /** Tỷ lệ tương tác dạng 0–1. */
   engagementRate: number | null;
+  /** Tỷ lệ chuyển đổi (người xem → mua) dạng 0–1; nguồn không có thì null. */
+  conversionRate?: number | null;
   avgViews: number | null;
   videoCount: number | null;
   /** Độ tuổi khán giả/creator chính, vd "18-24". */

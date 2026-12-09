@@ -42,6 +42,19 @@ export interface BookingState {
   alerts: BookingAlert[];
 }
 
+/** Sản phẩm campaign nhắm tới (bản chụp lúc tạo, không phụ thuộc danh sách Products sau này). */
+export interface CampaignProduct { id: string; name: string; category: string; price: number | null }
+
+/** Hướng booking đã chọn từ gợi ý; brief dùng lại để điền sẵn. */
+export interface CampaignDirection {
+  id: string;
+  title: string;
+  reason: string;
+  kolType: string;
+  collaboration: CollaborationType[];
+  budgetPerKolVnd: number;
+}
+
 export interface Campaign {
   tenantId: string;
   id: string;
@@ -59,6 +72,9 @@ export interface Campaign {
   booking: BookingState | null;
   /** Bộ câu hỏi brief đã chốt cho campaign (sinh một lần, giữ nguyên để kiểm tra câu trả lời). */
   briefQuestions: BriefQuestionConfig[] | null;
+  /** Tùy chọn: campaign tạo từ màn gợi ý có sản phẩm + hướng; campaign cũ không có. */
+  product?: CampaignProduct | null;
+  direction?: CampaignDirection | null;
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;

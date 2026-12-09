@@ -70,6 +70,7 @@ export const normalizeKalodataRow = (row: Raw, windowDays: number, fetchedAt: st
       gmv: num(row.revenue ?? row.gmv ?? c.revenue),
       gmvWindowDays: windowDays,
       engagementRate: ratio(row.engagement_rate ?? c.engagement_rate),
+      conversionRate: ratio(row.conversion_rate ?? row.cvr ?? c.conversion_rate ?? c.cvr),
       avgViews: num(row.avg_views ?? c.avg_views ?? row.video_avg_views),
       videoCount: num(row.video_count ?? c.video_count),
       ageRange: null

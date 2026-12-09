@@ -1,13 +1,91 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.625rem;
+  --radius-3xl: 0.75rem;
+  --color-rose-50: #fff5f8;
+  --color-rose-100: #ffe8ef;
+  --color-rose-200: #fdcfdf;
+  --color-rose-300: #fba5c2;
+  --color-rose-400: #f472a0;
+  --color-rose-500: #e8467f;
+  --color-rose-600: #d02f6b;
+  --color-rose-700: #ad2559;
+  --color-rose-800: #8c2248;
+  --color-rose-900: #721f3e;
+  --color-rose-950: #42101f;
+  --color-pink-50: #fff5f8;
+  --color-pink-100: #ffe8ef;
+  --color-pink-200: #fdcfdf;
+  --color-pink-300: #fba5c2;
+  --color-pink-400: #f472a0;
+  --color-pink-500: #e8467f;
+  --color-pink-600: #d02f6b;
+  --color-pink-700: #ad2559;
+  --color-pink-800: #8c2248;
+  --color-pink-900: #721f3e;
+  --color-pink-950: #42101f;
+  --color-fuchsia-50: #fff5f8;
+  --color-fuchsia-100: #ffe8ef;
+  --color-fuchsia-200: #fdcfdf;
+  --color-fuchsia-300: #fba5c2;
+  --color-fuchsia-400: #f472a0;
+  --color-fuchsia-500: #e8467f;
+  --color-fuchsia-600: #d02f6b;
+  --color-fuchsia-700: #ad2559;
+  --color-fuchsia-800: #8c2248;
+  --color-fuchsia-900: #721f3e;
+  --color-fuchsia-950: #42101f;
+  --color-purple-50: #fff5f8;
+  --color-purple-100: #ffe8ef;
+  --color-purple-200: #fdcfdf;
+  --color-purple-300: #fba5c2;
+  --color-purple-400: #f472a0;
+  --color-purple-500: #e8467f;
+  --color-purple-600: #d02f6b;
+  --color-purple-700: #ad2559;
+  --color-purple-800: #8c2248;
+  --color-purple-900: #721f3e;
+  --color-purple-950: #42101f;
+  --color-violet-50: #fff5f8;
+  --color-violet-100: #ffe8ef;
+  --color-violet-200: #fdcfdf;
+  --color-violet-300: #fba5c2;
+  --color-violet-400: #f472a0;
+  --color-violet-500: #e8467f;
+  --color-violet-600: #d02f6b;
+  --color-violet-700: #ad2559;
+  --color-violet-800: #8c2248;
+  --color-violet-900: #721f3e;
+  --color-violet-950: #42101f;
+  --color-indigo-50: #fff5f8;
+  --color-indigo-100: #ffe8ef;
+  --color-indigo-200: #fdcfdf;
+  --color-indigo-300: #fba5c2;
+  --color-indigo-400: #f472a0;
+  --color-indigo-500: #e8467f;
+  --color-indigo-600: #d02f6b;
+  --color-indigo-700: #ad2559;
+  --color-indigo-800: #8c2248;
+  --color-indigo-900: #721f3e;
+  --color-indigo-950: #42101f;
+  --shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.05);
+  --shadow-md: 0 2px 6px -1px rgb(15 23 42 / 0.07);
+  --shadow-lg: 0 6px 16px -4px rgb(15 23 42 / 0.09);
+  --shadow-xl: 0 12px 28px -8px rgb(15 23 42 / 0.12);
+}
+
+
 :root {
   color-scheme: light;
-  --app-canvas: #faf8ff;
+  --app-canvas: #fcf8fa;
   --app-surface: #ffffff;
   --app-border: #e2e8f0;
-  --app-primary: #7c3aed;
-  --app-primary-strong: #6d28d9;
-  --app-primary-soft: #f5f3ff;
+  --app-primary: #d02f6b;
+  --app-primary-strong: #ad2559;
+  --app-primary-soft: #fff5f8;
 }
 
 body {
@@ -16,8 +94,8 @@ body {
 }
 
 ::selection {
-  color: #312e81;
-  background: #c7d2fe;
+  color: #721f3e;
+  background: #fdcfdf;
 }
 
 /* Shared native select treatment. It keeps forms lightweight while making every
@@ -44,4 +122,10 @@ body {
     border-color: rgb(79 70 229);
     box-shadow: 0 0 0 3px rgb(224 231 255);
   }
+}
+
+/* Giao diện phẳng, ít màu: nút/thẻ dùng một màu thương hiệu thay vì dải màu chuyển. */
+.bg-gradient-to-r, .bg-gradient-to-br, .bg-gradient-to-tr, .bg-gradient-to-t, .bg-gradient-to-b, .bg-gradient-to-l {
+  --tw-gradient-via-stops: initial;
+  --tw-gradient-stops: var(--tw-gradient-from) 0%, var(--tw-gradient-from) 100%;
 }

@@ -6,7 +6,7 @@ import { bookingEngine, JOB } from '../../framework/app/bookingEngine';
 import { campaignService, type AppDeps } from '../../framework/app/campaignService';
 import { researchService } from '../../framework/app/researchService';
 import { createWorker } from '../../framework/app/worker';
-import { classifyReply, composeMessage, pickTemplate } from '../../framework/core/booking/messaging';
+import { classifyReply, composeMessage, nextSendDelayMs, pickTemplate } from '../../framework/core/booking/messaging';
 import { DEFAULT_TENANT_CONFIG } from '../../framework/core/config/tenantConfig';
 import { createPluginRegistry } from '../../framework/core/plugins/registry';
 import type { Role } from '../../framework/core/tenancy/roles';
@@ -19,7 +19,7 @@ import { createTenantKeyring } from '../../framework/storage/tenantKeys';
 import { createPlatformStore, tenantScope } from '../../framework/storage/tenantStore';
 
 const HOUR = 3_600_000;
-const RL = { perHour: 50, perDay: 200, minDelaySec: 0, maxDelaySec: 0, batchSize: 10 };
+const RL = { perHour: 50, perDay: 200, minDelaySec: 0, maxDelaySec: 0, batchSize: 10, batchPauseSec: 0 };
 
 const setup = (opts: { chat?: Parameters<typeof createMockChannelAdapter>[0]; config?: Record<string, unknown> } = {}) => {
   const db = openFrameworkDb(':memory:');
@@ -273,4 +273,25 @@ test('tự động: approver duyệt danh sách xong là worker tự gửi chạ
   s2.approve('acme', id2);
   await s2.worker.drain(50);
   assert.equal(s2.chat.sent.length, 0, 'tắt tự động thì chờ người bấm chạy');
+});
+
+test('gửi theo lô nhỏ: hết lô thì nghỉ dài, trong lô chỉ delay ngẫu nhiên', () => {
+  const limit = { perHour: 50, perDay: 200, minDelaySec: 10, maxDelaySec: 20, batchSize: 5, batchPauseSec: 600 };
+  const mid = () => 0.5;
+  assert.equal(nextSendDelayMs(limit, 3, mid), 15_000); // trong lô
+  assert.equal(nextSendDelayMs(limit, 5, mid), 600_000); // vừa hết lô 5 tin
+  assert.equal(nextSendDelayMs(limit, 10, () => 0), 450_000); // nghỉ dài có dao động ±25%
+  assert.equal(nextSendDelayMs({ ...limit, batchPauseSec: undefined }, 5, mid), 900_000); // mặc định 15 phút
+});
+
+test('engine: gửi hết một lô thì kênh nghỉ dài trước tin kế tiếp', async () => {
+  const s = setup({ config: { trialSize: 5, rateLimits: { 'mock-chat': { ...RL, batchSize: 2, batchPauseSec: 600 }, 'mock-mail': RL } } });
+  const id = await s.toReview('acme');
+  s.approve('acme', id);
+  s.tick('acme', id);
+  await s.worker.drain();
+  assert.equal(s.chat.sent.length, 2); // một lô 2 tin rồi nghỉ
+  s.advance(601_000 * 1.25);
+  await s.worker.drain();
+  assert.equal(s.chat.sent.length, 4);
 });

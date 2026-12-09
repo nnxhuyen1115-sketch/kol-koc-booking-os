@@ -18,6 +18,7 @@ export interface CreatorRow {
   gmv?: unknown;
   gmvWindowDays?: unknown;
   engagementRate?: unknown;
+  conversionRate?: unknown;
   avgViews?: unknown;
   ageRange?: unknown;
   phone?: unknown;
@@ -94,6 +95,7 @@ export const rowToCreator = (row: CreatorRow, fetchedAt: string): { ok: true; cr
         gmv,
         gmvWindowDays: gmv == null ? null : parseAmount(row.gmvWindowDays) ?? 30,
         engagementRate: parseRate(row.engagementRate),
+        conversionRate: parseRate(row.conversionRate),
         avgViews: parseAmount(row.avgViews),
         videoCount: null,
         ageRange: str(row.ageRange) || null

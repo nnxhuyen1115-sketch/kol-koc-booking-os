@@ -109,7 +109,7 @@ function AppContent() {
   const [currentRoute, setCurrentRoute] = useState<NavigationRoute>(() => {
     const requestedView = new URLSearchParams(window.location.search).get('view');
     const supportedRoutes: NavigationRoute[] = ['dashboard', 'booking-operations', 'campaigns', 'creators', 'data-hub', 'outreach', 'kanban', 'analytics', 'agents', 'campaign-agent', 'companies', 'products', 'settings', 'booking-room', 'owner-control-center'];
-    return supportedRoutes.includes(requestedView as NavigationRoute) ? requestedView as NavigationRoute : 'dashboard';
+    return supportedRoutes.includes(requestedView as NavigationRoute) ? requestedView as NavigationRoute : 'campaign-agent';
   });
   const companies = useMemo(() => (me?.tenants ?? []).map(companyFromTenant), [me]);
   const activeCompanyId = activeTenant?.tenantId ?? '';
@@ -129,6 +129,7 @@ function AppContent() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [creators, setCreators] = useState<Creator[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [outreachItems, setOutreachItems] = useState<OutreachMessageItem[]>([]);
   const [outreachQueueItems, setOutreachQueueItems] = useState<OutreachQueueItem[]>([]);
   const [activityLogs, setActivityLogs] = useState<ActivityLogItem[]>([]);
@@ -716,19 +717,23 @@ function AppContent() {
   return (
     <div className="flex h-screen bg-[#FAF8FF] text-slate-800 font-sans overflow-hidden antialiased">
       {/* Sidebar Navigation */}
+      <div className={`fixed inset-y-0 left-0 z-40 transition-transform duration-200 lg:static lg:translate-x-0 ${menuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
       <Sidebar
         currentRoute={currentRoute}
-        onNavigate={handleNavigate}
+        onNavigate={(route) => { setMenuOpen(false); handleNavigate(route); }}
         campaignsCount={displayCampaigns.length}
         creatorsCount={uniqueDisplayCreators.length}
         outreachCount={outreachItems.filter((i) => i.status === 'ready_to_send').length}
         activeCompanyName={activeCompany.name}
       />
+      </div>
+      {menuOpen && <div className="fixed inset-0 z-30 bg-slate-900/40 lg:hidden" onClick={() => setMenuOpen(false)} aria-hidden />}
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 w-full overflow-hidden">
         {/* Top Bar with Workspace Switcher, Global Search, Notifications */}
         <TopBar
+          onOpenMenu={() => setMenuOpen(true)}
           activeCompany={activeCompany}
           companies={companies}
           onSwitchCompany={handleSwitchCompany}
@@ -958,7 +963,7 @@ function AppContent() {
                   />
                 )}
 
-                {currentRoute === 'campaign-agent' && <CampaignAgentPage onShowToast={showToast} />}
+                {currentRoute === 'campaign-agent' && <CampaignAgentPage products={products.filter((p) => p.companyId === activeCompany.id)} onAddProduct={handleAddProduct} onShowToast={showToast} />}
 
                 {currentRoute === 'agents' && (
                   <AIAgentCenterPage

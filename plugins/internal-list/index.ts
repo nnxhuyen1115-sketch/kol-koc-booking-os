@@ -15,14 +15,18 @@ export const createInternalListProvider = (opts: { load: (tenantId: string) => C
     const cat = q.category ? fold(q.category) : null;
     const words = q.keywords.map(fold).filter(Boolean);
     const all = opts.load(ctx.tenantId).filter((c) => !exclude.has(c.externalId));
-    const matchesText = (c: Creator) => {
+    const catMatch = (c: Creator) => !cat || !c.categories.length || c.categories.some((x) => fold(x).includes(cat) || cat.includes(fold(x)));
+    const wordMatch = (c: Creator) => {
+      if (!words.length) return true;
       const hay = fold([c.displayName, c.handle ?? '', ...c.categories].join(' '));
-      // Danh sách không ghi ngành thì không loại (công ty thường nhập KOC đúng ngành của mình).
-      if (cat && c.categories.length && !c.categories.some((x) => fold(x).includes(cat) || cat.includes(fold(x)))) return false;
-      return !words.length || words.some((w) => hay.includes(w)) || Boolean(cat);
+      return words.some((w) => hay.includes(w)) || Boolean(cat);
     };
-    const creators = all
-      .filter(matchesText)
+    // Ngành chỉ để ưu tiên: nếu không ai khớp tên ngành (vd brief "Balo", danh sách ghi "Hành lý & Túi du lịch")
+    // thì giữ nguyên cả danh sách, vì công ty tự nhập danh sách này đúng cho việc booking.
+    const byCategory = all.filter(catMatch);
+    const pool = byCategory.length ? byCategory : all;
+    const creators = pool
+      .filter(wordMatch)
       .filter((c) => q.followersMin == null || c.metrics.followers == null || c.metrics.followers >= q.followersMin)
       .slice(0, q.limit);
     ctx.log.info('internal-list search', { total: all.length, returned: creators.length });

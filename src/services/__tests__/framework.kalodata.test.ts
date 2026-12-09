@@ -118,3 +118,18 @@ test('Kalodata: lỗi được phân loại đúng (key sai, quá tải/5xx/mạ
   await assert.rejects(run(async () => { throw new Error('ECONNRESET'); }), TransientPluginError);
   await assert.rejects(run(fakeKalodata([], 200, 40001).f), (e: unknown) => e instanceof PluginError && !(e as PluginError).retryable && /quota exceeded/.test((e as Error).message));
 });
+
+test('Kalodata: đọc tỷ lệ chuyển đổi (% hoặc tỷ lệ); điểm cộng khi có, không coi là thiếu khi không có', async () => {
+  const { normalizeKalodataRow } = await import('../../../plugins/kalodata');
+  const { scoreCreator } = await import('../../framework/core/campaign/research');
+  const at = '2026-12-08T00:00:00Z';
+  const a = normalizeKalodataRow({ creator_handle: 'a', conversion_rate: 4 }, 30, at, 'balo')!;
+  const b = normalizeKalodataRow({ creator_handle: 'b', cvr: 0.02 }, 30, at, 'balo')!;
+  const c = normalizeKalodataRow({ creator_handle: 'c' }, 30, at, 'balo')!;
+  assert.equal(a.metrics.conversionRate, 0.04);
+  assert.equal(b.metrics.conversionRate, 0.02);
+  assert.equal(c.metrics.conversionRate, null);
+  const crit = { category: 'balo' } as never;
+  assert.ok(scoreCreator(a, crit).reasons.includes('Chuyển đổi tốt'));
+  assert.deepEqual(scoreCreator(c, crit).reasons.filter((r) => r.includes('Thiếu')), scoreCreator({ ...c, metrics: { ...c.metrics, conversionRate: undefined } }, crit).reasons.filter((r) => r.includes('Thiếu')));
+});

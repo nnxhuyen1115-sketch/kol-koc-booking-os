@@ -1,0 +1,210 @@
+import React, { useMemo, useState } from 'react';
+import { AlertTriangle, ChevronRight, Loader2, Plus, Sparkles } from 'lucide-react';
+import type { Campaign, CampaignStatus } from '../../framework/core/campaign/model';
+import type { Product } from '../../types';
+import { defaultMonth, droppedCount, EMPTY_PROGRESS, monthOptions, waitingFor, type Progress } from '../../services/bookingStart';
+import type { SuggestionView } from '../../services/campaignCalendar';
+
+/**
+ * Màn chính: chỉ hỏi 2 điều — tháng nào, sản phẩm nào — rồi một nút "Gợi ý hướng booking".
+ * Bên dưới là thẻ gọn cho các campaign đang chạy. Việc phụ nằm trong mục "Nâng cao".
+ */
+
+const card = 'bg-white rounded-2xl border border-slate-200';
+const field = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-rose-300 focus:ring-2 focus:ring-rose-100';
+const primary = 'inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 py-3 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed';
+
+const BADGE: Record<CampaignStatus, { text: string; cls: string }> = {
+  SUGGESTED: { text: 'Chờ duyệt', cls: 'bg-amber-50 text-amber-700' },
+  APPROVED: { text: 'Brief', cls: 'bg-violet-50 text-violet-700' },
+  BRIEFING: { text: 'Brief', cls: 'bg-violet-50 text-violet-700' },
+  RESEARCHING: { text: 'Tìm KOC', cls: 'bg-sky-50 text-sky-700' },
+  LIST_REVIEW: { text: 'Chờ duyệt DS', cls: 'bg-amber-50 text-amber-700' },
+  BOOKING: { text: 'Đang booking', cls: 'bg-sky-50 text-sky-700' },
+  DONE: { text: 'Hoàn tất', cls: 'bg-emerald-50 text-emerald-700' }
+};
+const ADD_PRODUCT = '__add';
+
+export interface StartScreenProps {
+  tenantId: string;
+  products: Product[];
+  onAddProduct: (product: Product) => void;
+  campaigns: Campaign[];
+  progress: Record<string, Progress>;
+  calendar: SuggestionView[];
+  canWrite: boolean;
+  isApprover: boolean;
+  /** Tên các kênh đang dừng, cần đăng nhập lại. */
+  pausedChannels: string[];
+  onSuggest: (month: string, product: Product) => void;
+  onOpen: (campaignId: string) => void;
+  /** Phần "Nâng cao" (kênh liên hệ, lịch mùa vụ…) do trang truyền vào. */
+  advanced: React.ReactNode;
+}
+
+export const StartScreen: React.FC<StartScreenProps> = ({ tenantId, products, onAddProduct, campaigns, progress, calendar, canWrite, isApprover, pausedChannels, onSuggest, onOpen, advanced }) => {
+  const today = useMemo(() => new Date(), []);
+  const months = useMemo(() => monthOptions(today, calendar), [today, calendar]);
+  const [month, setMonth] = useState(() => defaultMonth(today));
+  const [productId, setProductId] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState({ name: '', category: '', price: '', description: '' });
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+
+  const product = products.find((p) => p.id === productId) ?? null;
+  const monthInfo = months.find((m) => m.value === month);
+  const draftOk = draft.name.trim().length >= 2 && draft.category.trim().length >= 2;
+
+  const saveProduct = () => {
+    const price = Number(draft.price.replace(/[^\d]/g, ''));
+    const p: Product = {
+      id: `prod-${Date.now().toString(36)}`,
+      companyId: tenantId,
+      name: draft.name.trim(),
+      category: draft.category.trim(),
+      price: price > 0 ? price : null,
+      image: '',
+      activeCampaigns: [],
+      aiKnowledgeStatus: 'draft',
+      description: draft.description.trim(),
+      usp: '',
+      targetCustomer: '',
+      samplePolicy: '',
+      keyFeatures: [],
+      createdAt: new Date().toISOString()
+    };
+    onAddProduct(p);
+    setProductId(p.id);
+    setAdding(false);
+    setDraft({ name: '', category: '', price: '', description: '' });
+  };
+
+  const running = campaigns.filter((c) => c.status !== 'DONE');
+  const finished = campaigns.filter((c) => c.status === 'DONE');
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      {pausedChannels.length > 0 && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span className="flex-1 min-w-[200px]">Cần đăng nhập lại {pausedChannels.join(', ')}. Agent đã dừng gửi trên kênh này và không tự đăng nhập.</span>
+          <button className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 border border-rose-200 hover:bg-rose-100" onClick={() => setAdvancedOpen(true)}>Xem hướng dẫn</button>
+        </div>
+      )}
+
+      <section className={`${card} p-5 sm:p-7 space-y-5`}>
+        <div>
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Booking KOL/KOC</h1>
+          <p className="mt-1 text-sm text-slate-500">Chọn tháng và sản phẩm, agent sẽ gợi ý hướng booking để bạn duyệt.</p>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="space-y-1.5">
+            <span className="text-xs font-semibold text-slate-600">Tháng</span>
+            <select className={field} value={month} onChange={(e) => setMonth(e.target.value)}>
+              {months.map((m) => <option key={m.value} value={m.value}>{m.label}{m.events.length ? ' • có mốc' : ''}</option>)}
+            </select>
+            <span className="block min-h-[1rem] text-[11px] text-slate-400">{monthInfo?.events.length ? `Mốc của công ty: ${monthInfo.events.join(', ')}` : 'Tháng này chưa có mốc sale/lễ trong lịch của công ty.'}</span>
+          </label>
+
+          <label className="space-y-1.5">
+            <span className="text-xs font-semibold text-slate-600">Sản phẩm</span>
+            <select
+              className={field}
+              value={adding ? ADD_PRODUCT : productId}
+              onChange={(e) => (e.target.value === ADD_PRODUCT ? setAdding(true) : (setAdding(false), setProductId(e.target.value)))}
+              disabled={!canWrite}
+            >
+              <option value="">{products.length ? 'Chọn sản phẩm…' : 'Chưa có sản phẩm'}</option>
+              {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              <option value={ADD_PRODUCT}>+ Thêm sản phẩm mới</option>
+            </select>
+            <span className="block min-h-[1rem] text-[11px] text-slate-400">{product ? [product.category, product.price ? `${product.price.toLocaleString('vi-VN')}đ` : null].filter(Boolean).join(' • ') : ''}</span>
+          </label>
+        </div>
+
+        {adding && (
+          <div className="space-y-3 rounded-xl bg-slate-50 p-4">
+            <p className="text-xs font-semibold text-slate-700">Thêm nhanh sản phẩm</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <input className={field} placeholder="Tên sản phẩm *" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+              <input className={field} placeholder="Ngành hàng * (vd: balo du lịch)" value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} />
+              <input className={field} inputMode="numeric" placeholder="Giá (đ) — không bắt buộc" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} />
+              <input className={field} placeholder="Mô tả ngắn — không bắt buộc" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
+            </div>
+            <div className="flex gap-2">
+              <button className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50" disabled={!draftOk} onClick={saveProduct}><Plus className="mr-1 inline h-3.5 w-3.5" />Lưu sản phẩm</button>
+              <button className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50" onClick={() => setAdding(false)}>Hủy</button>
+            </div>
+          </div>
+        )}
+
+        <div className="space-y-2">
+          <button className={`${primary} w-full sm:w-auto`} disabled={!canWrite || !product || !month} onClick={() => product && onSuggest(month, product)}>
+            <Sparkles className="h-4 w-4" /> Gợi ý hướng booking
+          </button>
+          {!canWrite && <p className="text-xs text-slate-400">Bạn đang ở vai trò chỉ xem nên chưa tạo được đề xuất.</p>}
+          {canWrite && !product && <p className="text-xs text-slate-400">Chọn một sản phẩm để bắt đầu.</p>}
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-bold text-slate-900">Campaign đang chạy {running.length > 0 && <span className="font-normal text-slate-400">({running.length})</span>}</h2>
+        {running.length === 0 && (
+          <div className={`${card} border-dashed p-6 text-center text-sm text-slate-500`}>Chưa có campaign nào. Chọn tháng và sản phẩm ở trên để tạo campaign đầu tiên.</div>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          {running.map((c) => <CampaignCard key={c.id} c={c} p={progress[c.id] ?? EMPTY_PROGRESS} who={{ isApprover, canWrite }} onOpen={onOpen} />)}
+        </div>
+        {finished.length > 0 && (
+          <details className="text-sm">
+            <summary className="cursor-pointer text-xs font-semibold text-slate-500">Đã hoàn tất ({finished.length})</summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {finished.map((c) => <CampaignCard key={c.id} c={c} p={progress[c.id] ?? EMPTY_PROGRESS} who={{ isApprover, canWrite }} onOpen={onOpen} />)}
+            </div>
+          </details>
+        )}
+      </section>
+
+      <details open={advancedOpen} onToggle={(e) => setAdvancedOpen((e.target as HTMLDetailsElement).open)} className={`${card} p-4`}>
+        <summary className="cursor-pointer text-xs font-semibold text-slate-500">Nâng cao</summary>
+        <div className="mt-4 space-y-4">{advanced}</div>
+      </details>
+    </div>
+  );
+};
+
+const CampaignCard: React.FC<{ c: Campaign; p: Progress; who: { isApprover: boolean; canWrite: boolean }; onOpen: (id: string) => void }> = ({ c, p, who, onOpen }) => {
+  const badge = BADGE[c.status];
+  const waiting = waitingFor(c, p, who);
+  const started = c.status === 'BOOKING' || c.status === 'DONE';
+  const pct = c.targetConfirmed ? Math.min(100, Math.round((p.confirmed / c.targetConfirmed) * 100)) : 0;
+  return (
+    <button onClick={() => onOpen(c.id)} className={`${card} p-4 text-left transition-colors hover:border-rose-200 focus:outline-none focus:ring-2 focus:ring-rose-100`}>
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-semibold text-slate-900">{c.name}</div>
+          <div className="text-[11px] text-slate-400">{c.period.start} → {c.period.end}</div>
+        </div>
+        <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${badge.cls}`}>{badge.text}</span>
+      </div>
+      {started ? (
+        <div className="mt-3 space-y-1.5">
+          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} /></div>
+          <div className="text-xs text-slate-600">
+            Đã liên hệ <b>{p.contacted}/{p.approved}</b> · đồng ý <b className="text-emerald-700">{p.confirmed}/{c.targetConfirmed}</b>{droppedCount(p) > 0 && <> · drop <b>{droppedCount(p)}</b></>}
+          </div>
+        </div>
+      ) : (
+        <div className="mt-3 text-xs text-slate-500">Mục tiêu <b className="text-slate-700">{c.targetConfirmed}</b> người đồng ý · liên hệ <b className="text-slate-700">{c.plannedContactCount}</b></div>
+      )}
+      {waiting && (
+        <div className="mt-3 flex items-center gap-1 text-xs font-semibold text-amber-700">
+          <span className="h-1.5 w-1.5 rounded-full bg-amber-400" /> {waiting} <ChevronRight className="ml-auto h-3.5 w-3.5" />
+        </div>
+      )}
+    </button>
+  );
+};
+
+export const StartLoading: React.FC = () => <div className="flex justify-center p-10"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>;

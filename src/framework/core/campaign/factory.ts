@@ -12,6 +12,8 @@ export interface NewCampaignInput {
   period: { start: string; end: string };
   goal: string;
   targetConfirmed: number;
+  product?: Campaign['product'];
+  direction?: Campaign['direction'];
   createdBy: string | null;
 }
 
@@ -45,6 +47,8 @@ export const newCampaign = (tenantId: string, input: NewCampaignInput, cfg: Tena
     status: 'SUGGESTED',
     booking: null,
     briefQuestions: null,
+    ...(input.product ? { product: input.product } : {}),
+    ...(input.direction ? { direction: input.direction } : {}),
     createdBy: input.createdBy,
     createdAt: at,
     updatedAt: at,
