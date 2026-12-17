@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Loader2, Play, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Download, Loader2, Play, RefreshCw } from 'lucide-react';
+import * as XLSX from 'xlsx';
+
+import { CAMPAIGN_EXPORT_COLUMNS, campaignExportFileName, campaignExportRows } from '../../services/campaignExport';
 
 import { blockMessage, buildBoard } from '../../services/bookingBoard';
 import { BookingStatus, STATUS_VI, fmtMoney, call, post, primary, secondary, card, label, Run, CHANNEL_VI } from './shared';
@@ -23,6 +26,13 @@ export const BookingView: React.FC<{ U: string; isApprover: boolean; canWrite: b
   const contacted = st.candidates.filter((x) => x.status !== 'pending').length;
   const needHuman = st.candidates.filter((x) => x.needsHuman);
   const blocks = Object.entries(b?.channelBlocks ?? {});
+  const exportExcel = () => {
+    const sheet = XLSX.utils.json_to_sheet(campaignExportRows(st.candidates), { header: [...CAMPAIGN_EXPORT_COLUMNS] });
+    sheet['!cols'] = CAMPAIGN_EXPORT_COLUMNS.map((h) => ({ wch: h === 'Phản hồi gần nhất' ? 40 : h === 'Tên' || h === 'Link TikTok' ? 28 : 14 }));
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, 'Booking');
+    XLSX.writeFile(book, campaignExportFileName(st.campaign.name));
+  };
   const pctDone = st.campaign.targetConfirmed ? Math.min(100, Math.round((confirmed / st.campaign.targetConfirmed) * 100)) : 0;
   const Card: React.FC<{ x: BookingStatus['candidates'][number] }> = ({ x }) => (
     <div className="rounded-xl border border-slate-100 bg-white p-2.5 text-xs shadow-sm">
@@ -56,6 +66,7 @@ export const BookingView: React.FC<{ U: string; isApprover: boolean; canWrite: b
       <div className={`${card} space-y-3`}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-base font-bold text-slate-900">Tiến độ booking</h2>
+          <button className={secondary} onClick={exportExcel} title="Tải file Excel theo trạng thái mới nhất"><Download className="mr-1 inline h-4 w-4" />Tải Excel</button>
           <span className="text-sm text-slate-600">Đồng ý <b className="text-emerald-700">{confirmed}/{st.campaign.targetConfirmed}</b> · đã liên hệ <b>{contacted}/{st.candidates.length}</b>{board.waiting > 0 && <> · chờ liên hệ <b>{board.waiting}</b></>}{board.dropped > 0 && <> · drop <b>{board.dropped}</b></>}</span>
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${pctDone}%` }} /></div>
