@@ -43,6 +43,9 @@ Rồi đăng nhập bằng email + mật khẩu đó ở trang đăng nhập.
 - Email đã có tài khoản thì không tạo lại được (tránh chiếm tài khoản của thành viên đã được mời).
 - Đăng nhập Google cho mọi email: ở Google Cloud → Google Auth Platform → Audience, chuyển trạng thái từ "Testing" sang "In production" (cần điền Branding: trang chủ, chính sách riêng tư). Khi còn "Testing", chỉ email trong danh sách Test users đăng nhập Google được; đăng nhập bằng mật khẩu thì không bị giới hạn này.
 
+## Quản trị nền tảng
+Đặt `PLATFORM_ADMIN_EMAILS=email@cua-ban.com` (nhiều email cách nhau dấu phẩy). Người đó đăng nhập **Google** lần đầu sẽ tự thành quản trị nền tảng và duyệt được công ty đăng ký mới (đăng nhập bằng mật khẩu thì không tự cấp, vì email chưa được xác minh).
+
 ## Lưu ý quan trọng
 - **Zalo và TikTok không chạy trên máy chủ.** Hai kênh này điều khiển một cửa sổ Chrome đã đăng nhập, cần máy có màn hình. Trên server chỉ dùng được research, duyệt danh sách, theo dõi, Excel và **Gmail**. Muốn nhắn Zalo/TikTok, chạy bản trên máy cá nhân.
 - **Sao lưu** thư mục dữ liệu (volume `appdata`, nằm ở `/var/lib/docker/volumes/`) và hai khóa bí mật. Mất `FRAMEWORK_MASTER_KEY` thì không giải mã được khóa API đã lưu.

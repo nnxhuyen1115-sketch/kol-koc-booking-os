@@ -105,6 +105,10 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
   const handleLoginCallback = async (req: Request, res: Response) => {
     try {
       const { token, maxAgeSec } = await auth.finishLogin(String(req.query.code ?? ''), String(req.query.state ?? ''));
+      // Email trong PLATFORM_ADMIN_EMAILS tự thành quản trị nền tảng, chỉ khi đăng nhập Google (email đã được Google xác minh).
+      const who = auth.resolveSession(token);
+      const adminEmails = (process.env.PLATFORM_ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+      if (who && adminEmails.includes(who.email.toLowerCase())) onboarding.grantAdmin(who.email);
       setSessionCookie(res, token, maxAgeSec, secure);
       res.redirect('/?view=campaign-agent');
     } catch (e) {
