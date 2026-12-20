@@ -7,6 +7,10 @@ Cách đơn giản nhất: **một máy chủ (VPS) chạy Docker** + **Caddy** 
 2. **Tên miền**: mua ở nhà đăng ký bất kỳ (.vn qua iNET/PA Việt Nam, .com qua Cloudflare/Namecheap…).
 3. **DNS**: tạo bản ghi `A` trỏ tên miền (hoặc tên con như `booking.congty.vn`) về IP của VPS.
 
+## Biến môi trường
+Mẫu đầy đủ, có giải thích từng biến: `.env.example`. Bản rút gọn để chạy trên mạng: `deploy/production.env.example`.
+Trên **Railway**: dịch vụ → Variables → dán từng biến. Thêm Volume gắn vào `/app/.data`.
+
 ## Google đăng nhập (một lần)
 Google Cloud Console → APIs & Services → Credentials → OAuth client (Web):
 - **Authorized redirect URI**: `https://TEN-MIEN-CUA-BAN/api/auth/google/callback`
