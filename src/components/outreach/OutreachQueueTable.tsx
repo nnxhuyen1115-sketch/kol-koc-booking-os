@@ -491,7 +491,7 @@ export const OutreachQueueTable: React.FC<OutreachQueueTableProps> = ({
                       <td className="p-3.5">
                         <div className="flex items-center gap-2.5">
                           <img
-                            src={item.creatorAvatar}
+                            src={item.creatorAvatar || undefined}
                             alt={item.creatorName}
                             className="w-8 h-8 rounded-full object-cover ring-1 ring-rose-200"
                           />
@@ -779,7 +779,7 @@ export const OutreachQueueTable: React.FC<OutreachQueueTableProps> = ({
               <div className="flex items-center justify-between border-b border-rose-100 pb-3">
                 <div className="flex items-center gap-2.5">
                   <img
-                    src={viewingItem.creatorAvatar}
+                    src={viewingItem.creatorAvatar || undefined}
                     alt={viewingItem.creatorName}
                     className="w-9 h-9 rounded-full object-cover ring-2 ring-rose-200"
                   />

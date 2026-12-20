@@ -674,7 +674,7 @@ export const CreatorDetailPage: React.FC<CreatorDetailPageProps> = ({
                         >
                           <div className="aspect-9/14 relative overflow-hidden bg-slate-800">
                             <img
-                              src={v.thumbnail}
+                              src={v.thumbnail || undefined}
                               alt={v.title}
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 opacity-90"
                             />

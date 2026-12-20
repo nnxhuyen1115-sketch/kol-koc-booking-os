@@ -862,7 +862,7 @@ export const OutreachSetupWorkspace: React.FC<OutreachSetupWorkspaceProps> = ({
                     onChange={() => {}}
                     className="rounded text-rose-600 border-slate-300"
                   />
-                  <img src={c.avatar} alt={c.fullName} className="w-6 h-6 rounded-full object-cover" />
+                  <img src={c.avatar || undefined} alt={c.fullName} className="w-6 h-6 rounded-full object-cover" />
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold text-slate-900 truncate">{c.fullName}</div>
                     <div className="text-[10px] text-slate-400 font-mono truncate">@{c.username}</div>

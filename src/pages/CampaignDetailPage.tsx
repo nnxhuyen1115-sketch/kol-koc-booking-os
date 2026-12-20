@@ -652,7 +652,7 @@ export const CampaignDetailPage: React.FC<CampaignDetailPageProps> = ({
                       <td className="p-3.5">
                         <div className="flex items-center gap-3">
                           <img
-                            src={creator.avatar}
+                            src={creator.avatar || undefined}
                             alt={creator.fullName}
                             className="w-8 h-8 rounded-full object-cover ring-1 ring-slate-200"
                           />
@@ -854,7 +854,7 @@ export const CampaignDetailPage: React.FC<CampaignDetailPageProps> = ({
                   >
                     <div className="flex items-center gap-2.5">
                       <img
-                        src={c.avatar}
+                        src={c.avatar || undefined}
                         alt={c.fullName}
                         className="w-8 h-8 rounded-full object-cover ring-1 ring-slate-200"
                       />

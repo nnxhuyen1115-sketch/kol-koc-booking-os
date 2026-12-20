@@ -181,7 +181,7 @@ export const ProductCampaignSection: React.FC<ProductCampaignSectionProps> = ({
         <div className="md:col-span-4 flex flex-col items-center">
           <div className="w-full aspect-4/3 rounded-2xl overflow-hidden bg-slate-100 border border-rose-100 relative group">
             <img
-              src={formData.productImage}
+              src={formData.productImage || undefined}
               alt={formData.productName}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
               onError={(e) => {

@@ -15,7 +15,6 @@ import type { Notification } from '../framework/storage/channelStore';
 import { locale, tt } from '../i18n';
 
 import { AdminPanel, Onboarding } from '../components/campaignAgent/AdminSection';
-import { ChannelsPanel } from '../components/campaignAgent/ChannelsPanel';
 import { ChannelSetup } from '../components/campaignAgent/ChannelSetup';
 import { CampaignView } from '../components/campaignAgent/CampaignView';
 import { CompanyPanel } from '../components/campaignAgent/CompanyPanel';
@@ -258,7 +257,6 @@ export const CampaignAgentPage: React.FC<Props> = ({ products, onAddProduct, onS
                 <button className={secondary} onClick={() => setTab('company')}><Building2 className="w-3.5 h-3.5" /> {tt('Nguồn research & danh sách KOC của công ty', 'Research sources & company creator list')}</button>
                 {me.isPlatformAdmin && <button className={secondary} onClick={() => setTab('admin')}><Shield className="w-3.5 h-3.5" /> {tt('Quản trị nền tảng', 'Platform admin')}</button>}
               </div>
-              <ChannelsPanel T={T} channels={channels} isOwner={isOwner} busy={busy} run={run} />
               <CampaignCalendar T={T} suggestions={suggestions} canWrite={canWrite} isOwner={isOwner} busy={!!busy} onCreate={createFromSuggestion} onCalendarSaved={() => loadLists().catch(() => undefined)} toast={notify} />
             </>
           }

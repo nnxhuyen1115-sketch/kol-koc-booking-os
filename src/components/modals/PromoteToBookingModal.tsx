@@ -186,7 +186,7 @@ export const PromoteToBookingModal: React.FC<PromoteToBookingModalProps> = ({
           <div className="p-3 rounded-2xl bg-rose-50/40 border border-rose-100 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <img
-                src={creator.avatar}
+                src={creator.avatar || undefined}
                 alt={creator.fullName}
                 className="w-10 h-10 rounded-full object-cover ring-2 ring-rose-200"
               />

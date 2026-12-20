@@ -119,7 +119,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                               <GripVertical className="w-3.5 h-3.5" />
                             </div>
                             <img
-                              src={creator.avatar}
+                              src={creator.avatar || undefined}
                               alt={creator.fullName}
                               className="w-7 h-7 rounded-full object-cover ring-1 ring-slate-200"
                             />
