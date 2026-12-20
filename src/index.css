@@ -129,3 +129,19 @@ body {
   --tw-gradient-via-stops: initial;
   --tw-gradient-stops: var(--tw-gradient-from) 0%, var(--tw-gradient-from) 100%;
 }
+
+/* Trang đăng nhập: chuyển động nhẹ (tắt khi người dùng chọn giảm chuyển động). */
+.login-blob { position: absolute; border-radius: 9999px; filter: blur(60px); opacity: .55; pointer-events: none; }
+.login-blob-a { width: 380px; height: 380px; background: #f472a0; top: -110px; left: -90px; animation: login-drift 14s ease-in-out infinite alternate; }
+.login-blob-b { width: 320px; height: 320px; background: #fba5c2; bottom: -90px; right: -60px; opacity: .4; animation: login-drift 18s ease-in-out infinite alternate-reverse; }
+.login-blob-c { width: 240px; height: 240px; background: #8c2248; top: 45%; left: 35%; opacity: .6; animation: login-drift 16s ease-in-out infinite alternate; }
+.login-hero::before { content: ''; position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.14) 1px, transparent 1px); background-size: 26px 26px; pointer-events: none; }
+@keyframes login-drift { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(60px,40px,0) scale(1.15); } }
+@keyframes login-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.login-rise { animation: login-rise .7s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes login-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+.login-float { animation: login-float 6s ease-in-out infinite; }
+.login-float-2 { animation-duration: 7.5s; animation-delay: -2s; }
+@keyframes login-step { 0%,12%,100% { background-color: rgba(255,255,255,.1); color: #fff; } 4%,8% { background-color: #fff; color: #ad2559; } }
+.login-step { animation: login-step 4.5s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .login-blob, .login-float, .login-step, .login-rise { animation: none !important; } }

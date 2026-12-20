@@ -67,15 +67,34 @@ export const LoginScreen: React.FC = () => {
   const field = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-100';
   return (
     <div className="min-h-screen grid lg:grid-cols-[1.1fr_1fr] bg-[#fcf8fa]">
-      <div className="hidden lg:flex flex-col justify-between bg-rose-700 p-14 text-white">
-        <div className="flex items-center gap-2.5 text-lg font-semibold tracking-tight"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-sm font-bold text-rose-700">CF</span> CreatorFlow</div>
-        <h2 className="max-w-md text-[34px] font-semibold leading-tight tracking-tight">Booking KOL/KOC gọn gàng, mọi bước do bạn duyệt.</h2>
-        <p className="text-xs text-rose-200">© CreatorFlow</p>
+      <div className="login-hero relative hidden lg:flex flex-col justify-between overflow-hidden bg-rose-700 p-14 text-white">
+        <span className="login-blob login-blob-a" /><span className="login-blob login-blob-b" /><span className="login-blob login-blob-c" />
+        <div className="relative flex items-center gap-2.5 text-lg font-semibold tracking-tight"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-sm font-bold text-rose-700">CF</span> CreatorFlow</div>
+        <div className="relative">
+          <h2 className="login-rise max-w-md text-[34px] font-semibold leading-tight tracking-tight">Booking KOL/KOC gọn gàng, mọi bước do bạn duyệt.</h2>
+          <div className="mt-9 flex flex-wrap items-center gap-2 text-xs font-medium">
+            {['Brief', 'Tìm creator', 'Duyệt', 'Booking', 'Hoàn tất'].map((step, i) => (
+              <React.Fragment key={step}>
+                <span className="login-step rounded-full border border-white/25 bg-white/10 px-3 py-1.5 backdrop-blur" style={{ animationDelay: `${i * 0.9}s` }}>{step}</span>
+                {i < 4 && <span className="text-white/40">→</span>}
+              </React.Fragment>
+            ))}
+          </div>
+        </div>
+        <div className="login-float absolute right-12 top-32 w-48 rounded-xl border border-white/20 bg-white/10 p-3 backdrop-blur">
+          <div className="flex items-center gap-2"><span className="h-8 w-8 rounded-full bg-white/80" /><div className="space-y-1.5"><span className="block h-2 w-20 rounded bg-white/70" /><span className="block h-2 w-12 rounded bg-white/40" /></div></div>
+          <span className="mt-3 inline-block rounded-full bg-emerald-400/90 px-2 py-0.5 text-[10px] font-semibold text-emerald-950">Đã duyệt</span>
+        </div>
+        <div className="login-float login-float-2 absolute bottom-40 right-24 w-44 rounded-xl border border-white/20 bg-white/10 p-3 backdrop-blur">
+          <div className="flex items-center gap-2"><span className="h-8 w-8 rounded-full bg-white/60" /><div className="space-y-1.5"><span className="block h-2 w-16 rounded bg-white/70" /><span className="block h-2 w-10 rounded bg-white/40" /></div></div>
+          <span className="mt-3 inline-block rounded-full bg-amber-300/90 px-2 py-0.5 text-[10px] font-semibold text-amber-950">Chờ duyệt</span>
+        </div>
+        <p className="relative text-xs text-rose-200">© CreatorFlow</p>
       </div>
       <div className="flex items-center justify-center p-6">
         <div className="w-full max-w-[400px]">
           <div className="lg:hidden mb-8 flex items-center gap-2 text-base font-semibold text-slate-900"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-700 text-sm font-bold text-white">CF</span> CreatorFlow</div>
-          <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+          <div className="login-rise space-y-5 rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
             <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">{signup ? 'Tạo tài khoản' : 'Đăng nhập'}</h1>
             {expired && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">Phiên đăng nhập đã hết hạn.</p>}
             <form onSubmit={submit} className="space-y-3">
@@ -97,6 +116,7 @@ export const LoginScreen: React.FC = () => {
               </button>
             </p>
           </div>
+          <p className="mt-5 text-center text-[11px] text-slate-400"><a href="/terms.html" className="hover:underline">Điều khoản</a> · <a href="/privacy.html" className="hover:underline">Chính sách riêng tư</a></p>
         </div>
       </div>
     </div>
