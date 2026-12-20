@@ -157,3 +157,14 @@ test('đọc phản hồi: chỉ lấy tin của người kia SAU tin cuối mì
   assert.deepEqual(pickReplies([n('Mời hợp tác (đã sửa)'), n('ok')], 'Mời hợp tác'), [], 'không thấy tin mình gửi → không đoán');
   assert.deepEqual(pickReplies([n('ok')]), [], 'không biết mình gửi gì → không đoán');
 });
+
+test('Gmail: chọn khác email đăng nhập hệ thống → từ chối, không lưu phiên', async () => {
+  const { ctx } = setup();
+  const g = fakeGoogle();
+  const gmail = createGmailChannel({ clientId: 'cid', clientSecret: 'cs', redirectUri: 'http://x/cb', fetch: g.f });
+  const acc = { channel: 'gmail', accountId: 'u1' };
+  const bad = await gmail.login!.completeOAuth!(ctx('acme', 'gmail'), acc, { code: 'acme', expectEmail: 'khac@nowhere.test' });
+  assert.equal(bad.state, 'not_logged_in');
+  assert.match(bad.detail ?? '', /khac@nowhere\.test/);
+  assert.equal((await gmail.checkSession(ctx('acme', 'gmail'), acc)).state, 'not_logged_in');
+});

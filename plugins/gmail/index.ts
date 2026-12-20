@@ -177,6 +177,12 @@ export const createGmailChannel = (opts: GmailOptions = {}): ChannelAdapter => {
         if (!res.ok || !body.refresh_token) return { state: 'not_logged_in', detail: 'Google không cấp refresh token, hãy thử kết nối lại.' };
         tokens.set(key(ctx, account), { token: body.access_token, exp: ctx.now().getTime() + (Number(body.expires_in) || 3000) * 1000 });
         const profile = await api(ctx, account, 'profile').catch(() => ({}));
+        const got = String(profile.emailAddress ?? '').toLowerCase();
+        const want = String(params.expectEmail ?? '').toLowerCase();
+        if (want && got && got !== want) {
+          tokens.delete(key(ctx, account));
+          return { state: 'not_logged_in', detail: `Bạn đã chọn ${got}, nhưng hệ thống yêu cầu dùng email bạn đăng nhập: ${want}. Hãy kết nối lại và chọn đúng ${want}.` };
+        }
         ctx.sessions.save(account.accountId, { refreshToken: body.refresh_token, email: String(profile.emailAddress ?? ''), connectedAt: ctx.now().toISOString() } satisfies GmailSession);
         ctx.log.info('Đã kết nối Gmail', { accountId: account.accountId });
         return { state: 'ok', detail: profile.emailAddress ? `Đã kết nối ${profile.emailAddress}` : undefined };

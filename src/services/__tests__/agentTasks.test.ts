@@ -54,3 +54,18 @@ test('thanh tiến độ đếm đúng theo giai đoạn', () => {
   const c = pipelineCounts([bk({ bookingStatus: 'Accepted' }), bk({ bookingStatus: 'In Transit' }), bk({ bookingStatus: 'Posted' }), bk({ bookingStatus: 'Completed' }), bk({ bookingStatus: 'Ready to Air' })]);
   assert.deepEqual(c.map((x) => x.count), [1, 1, 1, 1, 1]);
 });
+
+test('việc đánh dấu xong hoặc hoãn thì ẩn; việc loại khác nặng hơn vẫn hiện; includeHidden vẫn trả về kèm nhãn', () => {
+  const NOW = new Date('2026-12-20T09:00:00');
+  const base = { bookingRecordId: 'x1', bookingStatus: 'Accepted', castingDate: '2026-12-01', creatorName: 'A', productName: '', campaignName: '', ownerPic: 'H' } as unknown as BookingRecord;
+  assert.equal(buildBookingTasks([base], NOW).length, 1);
+  const done = { ...base, agentTask: { doneKind: 'ship' } } as BookingRecord;
+  assert.equal(buildBookingTasks([done], NOW).length, 0);
+  assert.equal(buildBookingTasks([done], NOW, true)[0].hidden, 'done');
+  const snoozed = { ...base, agentTask: { snoozeUntil: '2026-12-21' } } as BookingRecord;
+  assert.equal(buildBookingTasks([snoozed], NOW).length, 0);
+  const expired = { ...base, agentTask: { snoozeUntil: '2026-12-20' } } as BookingRecord;
+  assert.equal(buildBookingTasks([expired], NOW).length, 1, 'hết hạn hoãn thì hiện lại');
+  const other = { ...done, bookingStatus: 'In Transit', trackingCode: '', shippingDate: '' } as BookingRecord;
+  assert.equal(buildBookingTasks([other], NOW)[0].kind, 'tracking');
+});

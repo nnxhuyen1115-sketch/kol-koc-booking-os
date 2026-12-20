@@ -969,6 +969,8 @@ function AppContent() {
                     activeCompany={activeCompany}
                     creators={uniqueDisplayCreators}
                     bookings={visibleBookings}
+                    canWrite={canWrite}
+                    onUpdateBookings={handleUpdateBookings}
                     onNavigate={handleNavigate}
                     onOpenCopilot={handleOpenCopilot}
                   />

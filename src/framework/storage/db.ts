@@ -313,6 +313,18 @@ const MIGRATIONS: string[] = [
     hash       TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
+  `,
+  // 11: nhắc việc qua email (bật/tắt theo từng thành viên trong từng công ty).
+  `
+  CREATE TABLE digest_prefs (
+    tenant_id   TEXT NOT NULL REFERENCES tenants(tenant_id),
+    user_id     TEXT NOT NULL REFERENCES users(user_id),
+    daily       INTEGER NOT NULL DEFAULT 0,
+    weekly      INTEGER NOT NULL DEFAULT 0,
+    last_daily  TEXT,
+    last_weekly TEXT,
+    PRIMARY KEY (tenant_id, user_id)
+  );
   `
 ];
 

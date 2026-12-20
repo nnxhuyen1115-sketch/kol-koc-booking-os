@@ -72,7 +72,7 @@ export const CampaignAgentPage: React.FC<Props> = ({ products, onAddProduct, onS
     if (q.get('admin') === '1') toast.current(tt('Bạn là quản trị nền tảng', 'You are a platform admin'), tt('Tạo công ty của bạn hoặc duyệt công ty đăng ký ở Nâng cao → Quản trị nền tảng.', 'Create your company or approve new company requests under Advanced → Platform admin.'), 'success');
     if (q.get('login') === 'expired') toast.current(tt('Phiên đăng nhập Google đã hết hạn', 'Google sign-in expired'), tt('Server vừa khởi động lại hoặc link đã dùng. Bấm "Đăng nhập Google" lần nữa.', 'The server restarted or the link was already used. Click "Sign in with Google" again.'), 'warning');
     if (q.get('connected') === '1') toast.current(tt('Đã kết nối kênh', 'Channel connected'), q.get('channel') ?? '', 'success');
-    if (q.get('connected') === '0') toast.current(tt('Chưa kết nối được kênh', 'Could not connect the channel'), q.get('channel') ?? '', 'warning');
+    if (q.get('connected') === '0') toast.current(tt('Chưa kết nối được kênh', 'Could not connect the channel'), q.get('detail') || (q.get('channel') ?? ''), 'warning');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {

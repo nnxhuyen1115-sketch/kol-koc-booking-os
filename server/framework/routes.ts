@@ -1,3 +1,4 @@
+import { digestPrefs } from './digest';
 import type { Express, NextFunction, Request, Response } from 'express';
 import { resolveTenantConfig } from '../../src/framework/core/config/tenantConfig';
 import { assertCan, ForbiddenError, isRole, type Permission, type TenantContext } from '../../src/framework/core/tenancy/roles';
@@ -438,11 +439,15 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
     if (!user || user.userId !== entry.ctx.userId) return res.status(403).send('Phiên đăng nhập không khớp người bắt đầu kết nối.');
     try {
       const s = await bookingService(runtime.app, entry.ctx).finishLogin(entry.channel, entry.accountId, { code: String(req.query.code ?? '') });
-      res.redirect(`/?view=campaign-agent&channel=${encodeURIComponent(entry.channel)}&connected=${s.state === 'ok' ? '1' : '0'}`);
+      res.redirect(`/?view=campaign-agent&channel=${encodeURIComponent(entry.channel)}&connected=${s.state === 'ok' ? '1' : '0'}${s.state === 'ok' ? '' : `&detail=${encodeURIComponent((s.detail ?? '').slice(0, 300))}`}`);
     } catch (e) {
       res.status(400).send(e instanceof Error ? e.message : 'Không kết nối được.');
     }
   };
+
+  // Nhắc việc qua email: mỗi người tự bật/tắt cho chính mình.
+  app.get(`${T}/digest-prefs`, ...tenantRead, route((req) => digestPrefs(db, req.fwTenant!).get()));
+  app.put(`${T}/digest-prefs`, ...tenantRead, route((req) => digestPrefs(db, req.fwTenant!).set({ daily: typeof req.body?.daily === 'boolean' ? req.body.daily : undefined, weekly: typeof req.body?.weekly === 'boolean' ? req.body.weekly : undefined })));
 
   app.post(`${C}/booking/tick`, ...tenantRead, route((req) => bsvc(req).tick(cid(req))));
   app.post(`${C}/booking/auto`, ...tenantRead, route((req) => bsvc(req).setAutoRun(cid(req), req.body?.autoRun === true)));

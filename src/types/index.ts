@@ -781,5 +781,7 @@ export interface BookingRecord {
   leaderStatus?: 'pending' | 'approved' | 'changes_requested' | 'rejected' | string;
   syncStatus: BookingSyncStatus;
   accessLevel?: 'admin_only'; // chỉ OWNER/ADMIN xem được
+  /** Trạng thái xử lý việc ở trang AI Agents: đã xong một loại việc, hoặc hoãn tới ngày (YYYY-MM-DD). */
+  agentTask?: { doneKind?: string; snoozeUntil?: string };
   conflictData?: BookingConflictField;
 }

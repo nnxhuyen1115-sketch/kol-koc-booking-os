@@ -5,11 +5,15 @@ import { STAGES, runAgentChecks, todoList, type AgentStage } from '../services/a
 import { buildBookingTasks, pipelineCounts, PRIORITY_RANK, type Priority } from '../services/agentTasks';
 import { buildReport, reportFileName, reportSheets, type ReportKind } from '../services/bookingReport';
 import { locale, tt } from '../i18n';
+import { getActiveTenantId, wsCall } from '../services/workspace';
 
 interface AIAgentCenterPageProps {
   activeCompany: Company;
   creators: Creator[];
   bookings: BookingRecord[];
+  /** Có quyền ghi thì mới đánh dấu xong / hoãn / giao việc. */
+  canWrite?: boolean;
+  onUpdateBookings?: (b: BookingRecord[]) => void;
   onNavigate: (route: NavigationRoute) => void;
   onOpenCopilot?: (prompt?: string) => void;
 }
@@ -83,6 +87,9 @@ interface Row {
   agent: string;
   actionLabel: string;
   route: NavigationRoute;
+  /** Chỉ việc của booking mới có: dùng cho xong / hoãn / giao. */
+  booking?: { id: string; kind: string };
+  hidden?: 'done' | 'snoozed';
 }
 
 const PRI = {
@@ -95,15 +102,54 @@ const PAGE = 8;
 
 type Tab = 'tasks' | 'report' | 'agents';
 
+/** Bật/tắt thư nhắc việc mỗi sáng và báo cáo tuần; gửi tới chính email của người dùng, bằng Gmail của họ. */
+const EmailReminders: React.FC = () => {
+  const [pref, setPref] = useState<{ daily: boolean; weekly: boolean } | null>(null);
+  const [err, setErr] = useState('');
+  const url = () => `/api/fw/tenants/${encodeURIComponent(getActiveTenantId() ?? '')}/digest-prefs`;
+  useEffect(() => { wsCall<{ daily: boolean; weekly: boolean }>(url()).then(setPref).catch(() => setPref(null)); }, []);
+  if (!pref) return null;
+  const set = (patch: Partial<typeof pref>) => wsCall<typeof pref>(url(), { method: 'PUT', body: JSON.stringify(patch) }).then((p) => { setPref(p); setErr(''); }).catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+  const Toggle: React.FC<{ on: boolean; label: string; hint: string; onChange: (v: boolean) => void }> = ({ on, label, hint, onChange }) => (
+    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-slate-50">
+      <input type="checkbox" className="mt-0.5 h-4 w-4 accent-rose-600" checked={on} onChange={(e) => onChange(e.target.checked)} />
+      <span><b className="block text-sm text-slate-800">{label}</b><span className="text-xs text-slate-500">{hint}</span></span>
+    </label>
+  );
+  return (
+    <div className={`${card} p-4 sm:col-span-2 lg:col-span-3`}>
+      <h3 className="text-sm font-bold text-slate-900">{tt('Nhắc việc qua email', 'Email reminders')}</h3>
+      <p className="mt-1 text-xs text-slate-500">{tt('Thư gửi tới chính email bạn đăng nhập, bằng Gmail bạn đã kết nối ở Booking AI (không gửi cho ai khác). Chưa kết nối Gmail thì chưa gửi được.', 'Mail goes only to the email you sign in with, sent from the Gmail you connected in Booking AI. Nothing is sent until Gmail is connected.')}</p>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <Toggle on={pref.daily} onChange={(v) => set({ daily: v })} label={tt('Việc cần làm mỗi sáng (từ 8h)', 'Daily to-do (from 8am)')} hint={tt('Chỉ gửi khi có việc chưa xong, tối đa 1 thư mỗi ngày.', 'Sent only when tasks are open, at most one a day.')} />
+        <Toggle on={pref.weekly} onChange={(v) => set({ weekly: v })} label={tt('Báo cáo tuần (sáng thứ 2)', 'Weekly report (Monday morning)')} hint={tt('Tóm tắt booking của tuần vừa rồi.', 'A summary of last week\'s bookings.')} />
+      </div>
+      {err && <p className="mt-2 text-xs text-rose-600">{err}</p>}
+    </div>
+  );
+};
+
 const Delta: React.FC<{ now: number; before: number }> = ({ now, before }) => {
   const d = now - before;
   return <span className={`text-[11px] font-semibold tabular-nums ${d > 0 ? 'text-emerald-600' : d < 0 ? 'text-rose-600' : 'text-slate-400'}`}>{d > 0 ? '▲ ' : d < 0 ? '▼ ' : '• '}{d === 0 ? tt('bằng kỳ trước', 'same as before') : Math.abs(d)}</span>;
 };
 
-export const AIAgentCenterPage: React.FC<AIAgentCenterPageProps> = ({ activeCompany, creators, bookings, onNavigate, onOpenCopilot }) => {
+export const AIAgentCenterPage: React.FC<AIAgentCenterPageProps> = ({ activeCompany, creators, bookings, canWrite, onUpdateBookings, onNavigate, onOpenCopilot }) => {
   const now = useMemo(() => new Date(), []);
   const checks = useMemo(() => runAgentChecks(creators, bookings, now), [creators, bookings, now]);
-  const bookingTasks = useMemo(() => buildBookingTasks(bookings, now), [bookings, now]);
+  const allTasks = useMemo(() => buildBookingTasks(bookings, now, true), [bookings, now]);
+  const bookingTasks = useMemo(() => allTasks.filter((t) => !t.hidden), [allTasks]);
+  const hiddenTasks = useMemo(() => allTasks.filter((t) => t.hidden), [allTasks]);
+  const [showHidden, setShowHidden] = useState(false);
+  const editable = Boolean(canWrite && onUpdateBookings);
+  const patchBooking = (bookingId: string, fn: (b: BookingRecord) => BookingRecord) => onUpdateBookings?.(bookings.map((b) => (b.bookingRecordId === bookingId ? { ...fn(b), updatedAt: new Date().toISOString() } : b)));
+  const dayKey = (add: number) => { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + add); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const act = {
+    done: (t: { bookingId: string; kind: string }) => patchBooking(t.bookingId, (b) => ({ ...b, agentTask: { doneKind: t.kind } })),
+    snooze: (id: string, days: number) => patchBooking(id, (b) => ({ ...b, agentTask: { ...b.agentTask, snoozeUntil: dayKey(days) } })),
+    restore: (id: string) => patchBooking(id, (b) => ({ ...b, agentTask: undefined })),
+    assign: (id: string, pic: string) => patchBooking(id, (b) => ({ ...b, ownerPic: pic }))
+  };
   const pulse = useCampaignAgentPulse();
   const live = pulse && pulse !== 'anon' ? pulse : null;
   const hasData = creators.length > 0 || bookings.length > 0;
@@ -125,14 +171,14 @@ export const AIAgentCenterPage: React.FC<AIAgentCenterPageProps> = ({ activeComp
       if (live.unreadReplies) out.push({ id: 'reply', priority: 'urgent', stage: 'find', title: tt('Đọc phản hồi mới từ KOC', 'Read new replies from creators'), who: tt(`${live.unreadReplies} phản hồi chưa xem`, `${live.unreadReplies} unseen`), sub: [], meta: tt('Chưa xem', 'Unseen'), extra: [], owner: '', agent: 'Campaign Agent', actionLabel: tt('Xem phản hồi', 'View replies'), route: 'campaign-agent' });
       if (live.alerts) out.push({ id: 'alert', priority: 'high', stage: 'find', title: tt('Kênh liên hệ cần đăng nhập lại hoặc có cảnh báo', 'A contact channel needs sign-in or has an alert'), who: tt(`${live.alerts} cảnh báo`, `${live.alerts} alert(s)`), sub: [], meta: tt('Agent đã dừng gửi', 'Agent paused sending'), extra: [], owner: '', agent: 'Campaign Agent', actionLabel: tt('Kiểm tra', 'Check'), route: 'campaign-agent' });
     }
-    for (const t of bookingTasks) {
-      out.push({ id: t.id, priority: t.priority, stage: t.stage, title: t.title, who: t.creator, sub: [t.product, t.campaign].filter(Boolean), meta: t.meta, extra: t.extra, owner: t.owner, agent: t.stage === 'ship' ? tt('Theo dõi vận đơn', 'Shipment tracking') : tt('Theo dõi video & Air', 'Video & Air tracking'), actionLabel: t.action.label, route: t.action.route });
+    for (const t of showHidden ? allTasks : bookingTasks) {
+      out.push({ booking: { id: t.bookingId, kind: t.kind }, hidden: t.hidden, id: t.id, priority: t.priority, stage: t.stage, title: t.title, who: t.creator, sub: [t.product, t.campaign].filter(Boolean), meta: t.meta, extra: t.extra, owner: t.owner, agent: t.stage === 'ship' ? tt('Theo dõi vận đơn', 'Shipment tracking') : tt('Theo dõi video & Air', 'Video & Air tracking'), actionLabel: t.action.label, route: t.action.route });
     }
     return out.sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
-  }, [live, bookingTasks]);
+  }, [live, bookingTasks, allTasks, showHidden]);
 
   const dataTasks = useMemo(() => todoList(checks).filter((x) => x.check.id === 'creator-data'), [checks]);
-  const owners = useMemo(() => [...new Set(rows.map((r) => r.owner).filter(Boolean))].sort(), [rows]);
+  const owners = useMemo(() => [...new Set(bookings.map((b) => (b.ownerPic || '').trim()).filter(Boolean))].sort(), [bookings]);
   const q = query.trim().toLowerCase();
   const shown = rows.filter((r) => (stage === 'all' || r.stage === stage) && (pri === 'all' || r.priority === pri) && (!owner || r.owner === owner) && (!q || `${r.who} ${r.title} ${r.sub.join(' ')}`.toLowerCase().includes(q)));
   const count = (p: Priority) => rows.filter((r) => r.priority === p).length;
@@ -187,6 +233,9 @@ export const AIAgentCenterPage: React.FC<AIAgentCenterPageProps> = ({ activeComp
           <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight text-slate-900">{tt('Trung tâm AI Agent', 'AI Agent center')}</h1>
           <p className="mt-0.5 text-sm text-slate-500">{activeCompany.name} · {rows.length ? tt(`${rows.length} việc chưa xong, ${count('urgent')} việc gấp`, `${rows.length} open task(s), ${count('urgent')} urgent`) : tt('không có việc tồn đọng', 'nothing outstanding')}</p>
         </div>
+        <button onClick={() => onNavigate('data-hub')} title={tt('Nhập booking hàng loạt từ file Excel, có file mẫu để tải', 'Import bookings in bulk from Excel, with a template to download')} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
+          <Download className="h-3.5 w-3.5 rotate-180 text-rose-500" /> {tt('Nhập booking từ Excel', 'Import bookings from Excel')}
+        </button>
         {onOpenCopilot && (
           <button onClick={() => onOpenCopilot(tt('Tóm tắt việc cần làm từ các AI Agent', 'Summary of to-dos from the AI agents'))} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
             <Sparkles className="h-3.5 w-3.5 text-rose-500" /> {tt('Hỏi Trợ lý AI', 'Ask the AI assistant')}
@@ -241,6 +290,7 @@ export const AIAgentCenterPage: React.FC<AIAgentCenterPageProps> = ({ activeComp
             ))}
           </div>
 
+          {hiddenTasks.length > 0 && <button onClick={() => setShowHidden(!showHidden)} className="text-xs font-semibold text-slate-500 hover:text-slate-800 hover:underline">{showHidden ? tt('Ẩn các việc đã xong / đang hoãn', 'Hide done / snoozed tasks') : tt(`Xem ${hiddenTasks.length} việc đã xong hoặc đang hoãn`, `Show ${hiddenTasks.length} done or snoozed task(s)`)}</button>}
           {!hasData && !live ? (
             <p className={`${card} p-6 text-sm text-slate-500`}>{tt('Chưa có creator hay booking nào. Nhập dữ liệu ở Data Hub để các agent bắt đầu kiểm tra.', 'No creators or bookings yet. Import data in the Data Hub so the agents can start checking.')}</p>
           ) : shown.length === 0 ? (
@@ -268,6 +318,25 @@ export const AIAgentCenterPage: React.FC<AIAgentCenterPageProps> = ({ activeComp
                           </p>
                         </div>
                         <span className={`hidden shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold sm:inline ${PRI[p].chip}`}>{r.meta}</span>
+                        {r.hidden && <span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-500">{r.hidden === 'done' ? tt('Đã xong', 'Done') : tt('Đang hoãn', 'Snoozed')}</span>}
+                        {editable && r.booking && (
+                          <details className="relative shrink-0">
+                            <summary className="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label={tt('Xử lý việc', 'Task actions')}>⋯</summary>
+                            <div className="absolute right-0 z-20 mt-1 w-52 rounded-xl border border-slate-200 bg-white p-1.5 text-xs shadow-lg" onClick={(e) => (e.currentTarget.parentElement as HTMLDetailsElement).removeAttribute('open')}>
+                              {r.hidden ? (
+                                <button className="w-full rounded-lg px-2.5 py-1.5 text-left font-medium hover:bg-slate-50" onClick={() => act.restore(r.booking!.id)}>{tt('Khôi phục việc này', 'Restore this task')}</button>
+                              ) : (
+                                <>
+                                  <button className="w-full rounded-lg px-2.5 py-1.5 text-left font-semibold text-emerald-700 hover:bg-emerald-50" onClick={() => act.done({ bookingId: r.booking!.id, kind: r.booking!.kind })}>✓ {tt('Đánh dấu xong', 'Mark as done')}</button>
+                                  {[1, 3, 7].map((d) => <button key={d} className="w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-slate-50" onClick={() => act.snooze(r.booking!.id, d)}>{tt(`Hoãn ${d} ngày`, `Snooze ${d} day(s)`)}</button>)}
+                                  <p className="px-2.5 pb-1 pt-2 text-[10px] font-bold uppercase tracking-wide text-slate-400">{tt('Giao cho', 'Assign to')}</p>
+                                  {owners.filter((o) => o !== r.owner).slice(0, 8).map((o) => <button key={o} className="w-full truncate rounded-lg px-2.5 py-1.5 text-left hover:bg-slate-50" onClick={() => act.assign(r.booking!.id, o)}>{o}</button>)}
+                                  {!owners.some((o) => o !== r.owner) && <p className="px-2.5 pb-1 text-[11px] text-slate-400">{tt('Chưa có người phụ trách nào khác', 'No other owners yet')}</p>}
+                                </>
+                              )}
+                            </div>
+                          </details>
+                        )}
                         <button onClick={() => onNavigate(r.route)} className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${PRI[p].btn}`}>{r.actionLabel} <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" /></button>
                       </div>
                     );
@@ -365,6 +434,7 @@ export const AIAgentCenterPage: React.FC<AIAgentCenterPageProps> = ({ activeComp
 
       {tab === 'agents' && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <EmailReminders />
           <div className={`${card} p-4`}>
             <div className="flex items-start justify-between gap-2">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-600 text-white"><Bot className="h-4 w-4" /></span>

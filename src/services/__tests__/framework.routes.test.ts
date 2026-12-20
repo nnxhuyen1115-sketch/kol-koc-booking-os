@@ -662,3 +662,32 @@ test('quản trị nền tảng xem và duyệt yêu cầu vào công ty bất k
     await s!.close();
   }
 });
+
+test('nhắc việc qua email: mỗi người tự bật cho mình; chỉ gửi tới email của chính họ, 1 thư/ngày, không gửi khi chưa kết nối Gmail', async () => {
+  const { runDigests } = await import('../../../server/framework/digest');
+  const { createPluginContext } = await import('../../framework/storage/pluginContext');
+  const { tenantRecords } = await import('../../framework/storage/workspaceStore');
+  const s = await start();
+  const A = '/api/fw/tenants/acme';
+  try {
+    assert.deepEqual(await (await s.call('viewer', 'GET', `${A}/digest-prefs`)).json(), { daily: false, weekly: false });
+    assert.deepEqual(await (await s.call('viewer', 'PUT', `${A}/digest-prefs`, { daily: true })).json(), { daily: true, weekly: false });
+    assert.equal((await s.call('other', 'GET', `${A}/digest-prefs`)).status, 404);
+    tenantRecords(s.db, 'acme').put('bookings', [{ bookingRecordId: 'B1', bookingStatus: 'Accepted', castingDate: '2026-12-01', creatorName: 'Mai Anh', ownerPic: 'H' }], 'bookingRecordId', s.users.owner.userId, true);
+
+    const gmail = s.runtime.registry.get('channel', 'gmail') as unknown as { send: (...a: unknown[]) => Promise<unknown> };
+    const sent: Array<{ to: string; subject: string; body: string }> = [];
+    gmail.send = async (_c, _a, m) => (sent.push({ to: (m as { recipient: { address: string } }).recipient.address, subject: String((m as { subject?: string }).subject), body: (m as { body: string }).body }), { externalId: 'x', threadKey: 't', sentAt: '' });
+    const NOW = new Date(2026, 11, 21, 9); // thứ 2
+    assert.equal(await runDigests(s.runtime.app, NOW), 0, 'chưa kết nối Gmail thì không gửi');
+
+    createPluginContext(s.runtime.app.plugin, 'acme', 'gmail', tenantScope(s.db, 'acme').getConfig().config).sessions.save(s.users.viewer.userId, { refreshToken: 'r', email: 'viewer@acme.test', connectedAt: '' });
+    assert.equal(await runDigests(s.runtime.app, new Date(2026, 11, 21, 7)), 0, 'trước 8h không gửi');
+    assert.equal(await runDigests(s.runtime.app, NOW), 1);
+    assert.equal(sent[0].to, 'viewer@acme.test');
+    assert.match(sent[0].body, /Mai Anh/);
+    assert.equal(await runDigests(s.runtime.app, NOW), 0, 'một ngày một thư');
+  } finally {
+    await s.close();
+  }
+});

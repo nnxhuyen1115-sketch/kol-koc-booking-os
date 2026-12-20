@@ -76,7 +76,7 @@ export const bookingService = (deps: AppDeps, actor: TenantContext) => {
       accountId = own(accountId);
       const a = adapter(channel);
       if (!a.login) throw new StateError(`Kênh ${channel} không cần đăng nhập.`);
-      const s = oauthParams && a.login.completeOAuth ? await a.login.completeOAuth(ctx(channel), acc(channel, accountId), oauthParams) : await a.login.finish(ctx(channel), acc(channel, accountId));
+      const s = oauthParams && a.login.completeOAuth ? await a.login.completeOAuth(ctx(channel), acc(channel, accountId), { ...oauthParams, ...(channel === 'gmail' ? { expectEmail: (deps.db.prepare('SELECT email FROM users WHERE user_id = ?').get(accountId) as { email?: string } | undefined)?.email ?? '' } : {}) }) : await a.login.finish(ctx(channel), acc(channel, accountId));
       if (s.state === 'ok') channels.resume(channel, accountId, actor.userId);
       scope.audit({ actorUserId: actor.userId, action: 'channel.login.finish', targetType: 'channel_account', targetId: `${channel}:${accountId}`, detail: { state: s.state } });
       return s;

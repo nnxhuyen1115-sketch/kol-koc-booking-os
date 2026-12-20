@@ -13,6 +13,7 @@ import { registerFrameworkRoutes, requireUser, type FrameworkRequest } from './s
 import { createPlatformStore } from './src/framework/storage/tenantStore';
 import { createFrameworkRuntime } from './server/framework/bootstrap';
 import { createWorker, scheduleAutoTicks } from './src/framework/app/worker';
+import { runDigests } from './server/framework/digest';
 import { openFrameworkDb } from './src/framework/storage/db';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -140,6 +141,10 @@ async function startServer() {
         console.error('[framework-worker] auto tick', e instanceof Error ? e.message : e);
       }
     }, autoMin * 60_000).unref();
+    // Nhắc việc qua email cho người đã bật (kiểm tra mỗi 10 phút, mỗi người tối đa 1 thư/ngày và 1 thư/tuần).
+    setInterval(() => {
+      runDigests(frameworkRuntime.app, new Date(), (l) => console.warn('[framework-digest]', l)).catch((e) => console.error('[framework-digest]', e instanceof Error ? e.message : e));
+    }, 10 * 60_000).unref();
   }
 
   // Gmail OAuth: credentials remain server-side. The callback only reports

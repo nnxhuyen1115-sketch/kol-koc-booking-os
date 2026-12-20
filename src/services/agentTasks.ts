@@ -28,6 +28,8 @@ export interface BookingTask {
   meta: string;
   extra: string[];
   action: { label: string; route: NavigationRoute };
+  /** Việc đã được đánh dấu xong hoặc đang hoãn (chỉ có khi includeHidden). */
+  hidden?: 'done' | 'snoozed';
 }
 
 export const PRIORITY_RANK: Record<Priority, number> = { urgent: 0, high: 1, normal: 2 };
@@ -47,7 +49,7 @@ const ROUTES = {
   kanban: { label: () => tt('Mở Kanban', 'Open Kanban'), route: 'kanban' as NavigationRoute }
 };
 
-export const buildBookingTasks = (bookings: BookingRecord[], now = new Date()): BookingTask[] => {
+export const buildBookingTasks = (bookings: BookingRecord[], now = new Date(), includeHidden = false): BookingTask[] => {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const tasks: BookingTask[] = [];
 
@@ -103,8 +105,12 @@ export const buildBookingTasks = (bookings: BookingRecord[], now = new Date()): 
     if (!candidates.length) continue;
     candidates.sort((a, c) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[c.priority]);
     const [top, ...rest] = candidates;
+    const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const hidden: BookingTask['hidden'] = b.agentTask?.doneKind === top.kind ? 'done' : b.agentTask?.snoozeUntil && b.agentTask.snoozeUntil > todayKey ? 'snoozed' : undefined;
+    if (hidden && !includeHidden) continue;
     tasks.push({
       ...top,
+      hidden,
       id: `${b.bookingRecordId}:${top.kind}`,
       bookingId: b.bookingRecordId,
       creator: (b.creatorName || b.creatorId || '').trim() || tt('(chưa có tên)', '(no name)'),
