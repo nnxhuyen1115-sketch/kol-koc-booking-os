@@ -5,6 +5,7 @@ import type { Product } from '../../types';
 import { defaultMonth, droppedCount, EMPTY_PROGRESS, monthOptions, waitingFor, type Progress } from '../../services/bookingStart';
 import type { SuggestionView } from '../../services/campaignCalendar';
 import { locale, lazyMap, tt } from '../../i18n';
+import { normalizeProductLink, productLinkFields } from '../../services/productLink';
 
 /**
  * Màn chính: chỉ hỏi 2 điều — tháng nào, sản phẩm nào — rồi một nút "Gợi ý hướng booking".
@@ -25,6 +26,8 @@ const badgeNow = (): Record<CampaignStatus, { text: string; cls: string }> => ({
   DONE: { text: tt('Hoàn tất', 'Done'), cls: 'bg-emerald-50 text-emerald-700' }
 });
 const ADD_PRODUCT = '__add';
+
+const linkOf = (p: Product | null) => p?.tiktokShopUrl || p?.shopeeUrl || p?.websiteUrl || '';
 
 export interface StartScreenProps {
   tenantId: string;
@@ -49,12 +52,14 @@ export const StartScreen: React.FC<StartScreenProps> = ({ tenantId, products, on
   const [month, setMonth] = useState(() => defaultMonth(today));
   const [productId, setProductId] = useState('');
   const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState({ name: '', category: '', price: '', description: '' });
+  const [draft, setDraft] = useState({ name: '', category: '', price: '', description: '', link: '' });
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const product = products.find((p) => p.id === productId) ?? null;
   const monthInfo = months.find((m) => m.value === month);
-  const draftOk = draft.name.trim().length >= 2 && draft.category.trim().length >= 2;
+  const draftLink = normalizeProductLink(draft.link);
+  const linkBad = draft.link.trim() !== '' && !draftLink;
+  const draftOk = draft.name.trim().length >= 2 && draft.category.trim().length >= 2 && !linkBad;
 
   const saveProduct = () => {
     const price = Number(draft.price.replace(/[^\d]/g, ''));
@@ -72,12 +77,13 @@ export const StartScreen: React.FC<StartScreenProps> = ({ tenantId, products, on
       targetCustomer: '',
       samplePolicy: '',
       keyFeatures: [],
+      ...productLinkFields(draftLink),
       createdAt: new Date().toISOString()
     };
     onAddProduct(p);
     setProductId(p.id);
     setAdding(false);
-    setDraft({ name: '', category: '', price: '', description: '' });
+    setDraft({ name: '', category: '', price: '', description: '', link: '' });
   };
 
   const running = campaigns.filter((c) => c.status !== 'DONE');
@@ -121,6 +127,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({ tenantId, products, on
               <option value={ADD_PRODUCT}>{tt('+ Thêm sản phẩm mới', '+ Add a new product')}</option>
             </select>
             <span className="block min-h-[1rem] text-[11px] text-slate-400">{product ? [product.category, product.price ? `${product.price.toLocaleString(locale())}đ` : null].filter(Boolean).join(' • ') : ''}</span>
+            {linkOf(product) && <a href={linkOf(product)} target="_blank" rel="noreferrer noopener" className="block truncate text-[11px] font-semibold text-rose-600 hover:underline">{tt('Xem trang sản phẩm ↗', 'View product page ↗')}</a>}
           </label>
         </div>
 
@@ -132,6 +139,10 @@ export const StartScreen: React.FC<StartScreenProps> = ({ tenantId, products, on
               <input className={field} placeholder={tt('Ngành hàng * (vd: balo du lịch)', 'Category * (e.g. travel backpack)')} value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} />
               <input className={field} inputMode="numeric" placeholder={tt('Giá (đ) — không bắt buộc', 'Price (VND) — optional')} value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} />
               <input className={field} placeholder={tt('Mô tả ngắn — không bắt buộc', 'Short description — optional')} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
+            </div>
+            <div className="space-y-1">
+              <input className={field} inputMode="url" placeholder={tt('Link sản phẩm (TikTok Shop, Shopee hoặc website) — không bắt buộc', 'Product link (TikTok Shop, Shopee or website) — optional')} value={draft.link} onChange={(e) => setDraft({ ...draft, link: e.target.value })} />
+              {linkBad && <p className="text-[11px] text-red-600">{tt('Link chưa đúng. Ví dụ: https://shopee.vn/ten-san-pham', 'That link looks wrong. Example: https://shopee.vn/product-name')}</p>}
             </div>
             <div className="flex gap-2">
               <button className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50" disabled={!draftOk} onClick={saveProduct}><Plus className="mr-1 inline h-3.5 w-3.5" />{tt('Lưu sản phẩm', 'Save product')}</button>

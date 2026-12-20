@@ -190,7 +190,7 @@ export const CampaignAgentPage: React.FC<Props> = ({ products, onAddProduct, onS
           <h1 className="text-lg font-extrabold tracking-tight text-slate-900">{tab === 'company' ? tt('Cài đặt công ty cho Booking AI', 'Company settings for Booking AI') : tt('Quản trị nền tảng', 'Platform admin')}</h1>
         </div>
       )}
-      {tab === 'company' && <CompanyPanel key={T} T={T} isOwner={isOwner} canWrite={canWrite} toast={notify} />}
+      {tab === 'company' && <CompanyPanel key={T} T={T} companyName={tenant.name} isOwner={isOwner} canWrite={canWrite} toast={notify} />}
       {tab === 'admin' && me.isPlatformAdmin && <AdminPanel toast={notify} onChanged={reloadMe} />}
       {tab === 'campaign' && (<>
 
