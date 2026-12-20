@@ -1,0 +1,34 @@
+# Đưa hệ thống lên mạng (có tên miền, HTTPS)
+
+Cách đơn giản nhất: **một máy chủ (VPS) chạy Docker** + **Caddy** tự cấp HTTPS. Dữ liệu là SQLite nên cần **một ổ đĩa bền** (volume), không dùng dịch vụ tự xóa đĩa khi khởi động lại.
+
+## Cần chuẩn bị (bạn tự làm, vì cần tài khoản và thanh toán)
+1. **VPS**: Ubuntu 22.04+, 1 vCPU / 1–2 GB RAM là đủ. Ghi lại địa chỉ IP.
+2. **Tên miền**: mua ở nhà đăng ký bất kỳ (.vn qua iNET/PA Việt Nam, .com qua Cloudflare/Namecheap…).
+3. **DNS**: tạo bản ghi `A` trỏ tên miền (hoặc tên con như `booking.congty.vn`) về IP của VPS.
+
+## Google đăng nhập (một lần)
+Google Cloud Console → APIs & Services → Credentials → OAuth client (Web):
+- **Authorized redirect URI**: `https://TEN-MIEN-CUA-BAN/api/auth/google/callback`
+- Lấy `Client ID` và `Client secret` điền vào file `.env`.
+
+## Triển khai
+```bash
+# trên VPS
+sudo apt update && sudo apt install -y docker.io docker-compose-v2 git
+git clone <địa chỉ repo của bạn> app && cd app/deploy
+cp production.env.example .env      # rồi mở .env điền đủ giá trị
+# tạo hai khóa bí mật:
+openssl rand -hex 32   # dán vào FRAMEWORK_MASTER_KEY
+openssl rand -hex 32   # dán vào CAMPAIGN_AGENT_SESSION_KEY
+docker compose up -d --build
+docker compose logs app | grep setup-admin   # mã quản trị nền tảng lần đầu
+```
+Mở `https://TEN-MIEN-CUA-BAN`, đăng nhập Google, rồi mở đường dẫn `/api/fw/setup-admin?token=...` in ở log để trở thành quản trị nền tảng (mã dùng một lần).
+
+## Lưu ý quan trọng
+- **Zalo và TikTok không chạy trên máy chủ.** Hai kênh này điều khiển một cửa sổ Chrome đã đăng nhập, cần máy có màn hình. Trên server chỉ dùng được research, duyệt danh sách, theo dõi, Excel và **Gmail**. Muốn nhắn Zalo/TikTok, chạy bản trên máy cá nhân.
+- **Sao lưu** thư mục dữ liệu (volume `appdata`, nằm ở `/var/lib/docker/volumes/`) và hai khóa bí mật. Mất `FRAMEWORK_MASTER_KEY` thì không giải mã được khóa API đã lưu.
+- **Dữ liệu SAKOS hiện có** nằm trong `.data/` trên máy bạn. Muốn đưa lên, chép `.data/agent.db*` vào volume khi server đang tắt. Dữ liệu thật (booking, KOC, liên hệ) sẽ là dữ liệu công khai-trên-mạng, hãy cân nhắc trước.
+- Chỉ người đăng nhập Google **và thuộc một công ty được quản trị duyệt** mới dùng được; các API cũ (Gmail, Kalodata, Gemini) đã khóa sau đăng nhập.
+- Cập nhật bản mới: `git pull && docker compose up -d --build`.

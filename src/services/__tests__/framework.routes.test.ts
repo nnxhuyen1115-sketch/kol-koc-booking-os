@@ -541,16 +541,16 @@ test('HTTP: gợi ý hướng booking → tạo từ hướng (server tự tính
   const A = '/api/fw/tenants/acme';
   const product = { id: 'p1', name: 'Balo Senda', category: 'balo du lịch', price: 450000 };
   try {
-    const r = await s.call('viewer', 'POST', `${A}/directions`, { month: '2026-12', product });
+    const r = await s.call('viewer', 'POST', `${A}/directions`, { month: '2027-06', product });
     assert.equal(r.status, 200);
     const list = await r.json();
     assert.ok(list.length >= 3);
-    assert.equal((await s.call('other', 'POST', `${A}/directions`, { month: '2026-12', product })).status, 404);
+    assert.equal((await s.call('other', 'POST', `${A}/directions`, { month: '2027-06', product })).status, 404);
     assert.equal((await s.call('owner', 'POST', `${A}/directions`, { month: 'xx', product })).status >= 400, true);
 
     // Viewer không tạo được; client không áp đặt được số liệu ngoài hai ô chỉnh nhanh.
-    assert.equal((await s.call('viewer', 'POST', `${A}/campaigns/from-direction`, { month: '2026-12', product, directionId: list[0].id })).status, 403);
-    const made = await s.call('owner', 'POST', `${A}/campaigns/from-direction`, { month: '2026-12', product, directionId: list[0].id, targetConfirmed: 12, budgetPerKolVnd: 800000, plannedContactCount: 1 });
+    assert.equal((await s.call('viewer', 'POST', `${A}/campaigns/from-direction`, { month: '2027-06', product, directionId: list[0].id })).status, 403);
+    const made = await s.call('owner', 'POST', `${A}/campaigns/from-direction`, { month: '2027-06', product, directionId: list[0].id, targetConfirmed: 12, budgetPerKolVnd: 800000, plannedContactCount: 1 });
     assert.equal(made.status, 200);
     const c = await made.json();
     assert.equal(c.status, 'SUGGESTED');
@@ -559,14 +559,14 @@ test('HTTP: gợi ý hướng booking → tạo từ hướng (server tự tính
     assert.equal(c.product.name, 'Balo Senda');
     assert.equal(c.direction.budgetPerKolVnd, 800000);
     // Trùng hướng + sản phẩm + tháng bị chặn.
-    assert.equal((await s.call('owner', 'POST', `${A}/campaigns/from-direction`, { month: '2026-12', product, directionId: list[0].id })).status, 409);
+    assert.equal((await s.call('owner', 'POST', `${A}/campaigns/from-direction`, { month: '2027-06', product, directionId: list[0].id })).status, 409);
     // Chỉ approver duyệt; chưa duyệt thì chưa có lượt gửi nào.
     assert.equal((await s.call('owner', 'POST', `${A}/campaigns/${c.id}/approve`, {})).status, 403);
     assert.equal((await s.call('approver', 'POST', `${A}/campaigns/${c.id}/approve`, {})).status, 200);
     const after = await (await s.call('owner', 'GET', `${A}/campaigns`)).json();
     assert.equal(after[0].status, 'BRIEFING');
     assert.equal(after[0].booking, null);
-    assert.equal((await s.call('other', 'POST', `${A}/campaigns/from-direction`, { month: '2026-12', product, directionId: list[0].id })).status, 404);
+    assert.equal((await s.call('other', 'POST', `${A}/campaigns/from-direction`, { month: '2027-06', product, directionId: list[0].id })).status, 404);
   } finally {
     await s.close();
   }

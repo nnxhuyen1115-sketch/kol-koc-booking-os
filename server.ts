@@ -9,7 +9,8 @@ import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
 import { registerCampaignAgentRoutes } from './server/campaignAgentRoutes';
 import { createFrameworkAuth } from './server/framework/auth';
-import { registerFrameworkRoutes } from './server/framework/routes';
+import { registerFrameworkRoutes, requireUser, type FrameworkRequest } from './server/framework/routes';
+import { createPlatformStore } from './src/framework/storage/tenantStore';
 import { createFrameworkRuntime } from './server/framework/bootstrap';
 import { createWorker, scheduleAutoTicks } from './src/framework/app/worker';
 import { openFrameworkDb } from './src/framework/storage/db';
@@ -97,7 +98,6 @@ async function startServer() {
 
   // Đồng bộ dữ liệu cả công ty (vd 10.000 booking) cần body lớn hơn mặc định 100KB.
   app.use(express.json({ limit: '25mb' }));
-  registerCampaignAgentRoutes(app, process.env.CAMPAIGN_AGENT_DATA_DIR || path.join(__dirname, '.data'));
 
   // Framework đa tenant: SQLite trong .data/ (gitignore), đăng nhập Google, phân quyền kiểm tra ở server.
   const frameworkDbPath = process.env.FRAMEWORK_DB_PATH || path.join(__dirname, '.data', 'agent.db');
@@ -109,6 +109,19 @@ async function startServer() {
     redirectUri: process.env.GOOGLE_REDIRECT_URI?.trim()
   });
   const frameworkRuntime = createFrameworkRuntime(frameworkDb);
+  // Các API cũ (/api/* ngoài /api/fw) dùng chung khóa Gmail/Kalodata/Gemini của server, không tách theo công ty.
+  // Khi public lên mạng, chỉ người đã đăng nhập VÀ thuộc ít nhất một công ty mới được gọi; callback đăng nhập Google phải mở.
+  const legacyPlatform = createPlatformStore(frameworkDb);
+  const requireLegacyAccess = requireUser(frameworkAuth);
+  app.use('/api', (req, res, next) => {
+    if (req.path.startsWith('/fw/') || req.path === '/auth/google/callback') return next();
+    requireLegacyAccess(req, res, () => {
+      const uid = (req as FrameworkRequest).fwUser!.userId;
+      if (legacyPlatform.tenantsOfUser(uid).length === 0) return res.status(403).json({ message: 'Tài khoản chưa thuộc công ty nào.' });
+      next();
+    });
+  });
+  registerCampaignAgentRoutes(app, process.env.CAMPAIGN_AGENT_DATA_DIR || path.join(__dirname, '.data'));
   const { handleLoginCallback, handleChannelOAuthCallback, isChannelOAuthState } = registerFrameworkRoutes(app, frameworkRuntime, frameworkAuth, { secureCookies: process.env.NODE_ENV === 'production' });
   // Worker chạy job của mọi tenant (mỗi job chỉ làm việc trong tenant của nó). Tắt bằng FRAMEWORK_WORKER=0.
   if (process.env.FRAMEWORK_WORKER !== '0') {
