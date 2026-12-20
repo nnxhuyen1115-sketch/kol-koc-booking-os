@@ -127,6 +127,35 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
     }
   });
 
+  /**
+   * Tự đăng ký bằng email + mật khẩu (email nào cũng được). Tài khoản mới chưa thuộc công ty nào nên chưa xem được dữ liệu:
+   * phải nhập tên công ty + mã mời (hoặc gửi yêu cầu để chủ duyệt). Email đã có tài khoản thì từ chối để không ai chiếm
+   * được tài khoản của thành viên đã được mời.
+   */
+  const registerHits = new Map<string, number[]>();
+  app.post('/api/fw/auth/register', (req: FrameworkRequest, res) => {
+    if (!req.is('application/json')) return res.status(415).json({ message: 'Yêu cầu phải là JSON.' });
+    try {
+      const nowMs = Date.now();
+      const hits = (registerHits.get(req.ip ?? '') ?? []).filter((t) => nowMs - t < 3600_000);
+      if (hits.length >= 10) return res.status(429).json({ message: 'Tạo tài khoản quá nhiều lần. Thử lại sau 1 giờ.' });
+      registerHits.set(req.ip ?? '', [...hits, nowMs]);
+      const email = String(req.body?.email ?? '').trim();
+      const password = String(req.body?.password ?? '');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return res.status(400).json({ message: 'Email chưa đúng.' });
+      if (password.length < 8) return res.status(400).json({ message: 'Mật khẩu cần từ 8 ký tự.' });
+      if (platform.findUserByEmail(email)) return res.status(409).json({ message: 'Email này đã có tài khoản. Hãy đăng nhập (hoặc dùng Google).' });
+      const user = platform.upsertUser(email, null);
+      auth.setPassword(user.userId, password);
+      const { token, maxAgeSec } = auth.createSession(user.userId);
+      setSessionCookie(res, token, maxAgeSec, secure);
+      res.json({ ok: true });
+    } catch (e) {
+      if (e instanceof LoginError) return res.status(400).json({ message: e.message });
+      sendError(res, e);
+    }
+  });
+
   /** Quản trị nền tảng tạo/đặt lại mật khẩu cho một tài khoản (không cho tự đăng ký để tránh mạo danh email). */
   app.post('/api/fw/admin/users/password', authed, (req: FrameworkRequest, res) => {
     try {

@@ -45,15 +45,16 @@ export const LoginScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [signup, setSignup] = useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError('');
     try {
-      const r = await fetch('/api/fw/auth/password', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+      const r = await fetch(signup ? '/api/fw/auth/register' : '/api/fw/auth/password', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
       if (!r.ok) {
         const body = (await r.json().catch(() => ({}))) as { message?: string };
-        setError(body.message ?? 'Không đăng nhập được.');
+        setError(body.message ?? (signup ? 'Không tạo được tài khoản.' : 'Không đăng nhập được.'));
         return;
       }
       window.location.assign('/?view=campaign-agent');
@@ -75,20 +76,26 @@ export const LoginScreen: React.FC = () => {
         <div className="w-full max-w-[400px]">
           <div className="lg:hidden mb-8 flex items-center gap-2 text-base font-semibold text-slate-900"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-700 text-sm font-bold text-white">CF</span> CreatorFlow</div>
           <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-            <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">Đăng nhập</h1>
+            <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">{signup ? 'Tạo tài khoản' : 'Đăng nhập'}</h1>
             {expired && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">Phiên đăng nhập đã hết hạn.</p>}
             <form onSubmit={submit} className="space-y-3">
               <input className={field} type="email" autoComplete="username" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-              <input className={field} type="password" autoComplete="current-password" placeholder="Mật khẩu" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <input className={field} type="password" autoComplete={signup ? 'new-password' : 'current-password'} placeholder={signup ? 'Mật khẩu (từ 8 ký tự)' : 'Mật khẩu'} value={password} onChange={(e) => setPassword(e.target.value)} required />
               {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
               <button type="submit" disabled={busy || !email || !password} className="flex w-full items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-50">
-                {busy && <Loader2 className="h-4 w-4 animate-spin" />} Đăng nhập
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />} {signup ? 'Tạo tài khoản' : 'Đăng nhập'}
               </button>
             </form>
             <div className="flex items-center gap-3 text-[11px] text-slate-400"><span className="h-px flex-1 bg-slate-200" />hoặc<span className="h-px flex-1 bg-slate-200" /></div>
             <a href="/api/fw/auth/login" className="flex w-full items-center justify-center gap-3 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500">
               <GoogleMark /> Tiếp tục với Google
             </a>
+            <p className="text-center text-xs text-slate-500">
+              {signup ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}{' '}
+              <button type="button" className="font-semibold text-rose-700 hover:underline" onClick={() => { setSignup(!signup); setError(''); }}>
+                {signup ? 'Đăng nhập' : 'Tạo tài khoản'}
+              </button>
+            </p>
           </div>
         </div>
       </div>

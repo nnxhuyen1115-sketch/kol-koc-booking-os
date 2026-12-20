@@ -604,3 +604,25 @@ test('đăng nhập bằng email + mật khẩu: chỉ quản trị nền tảng
     await s.close();
   }
 });
+
+test('tự đăng ký bằng email + mật khẩu: email nào cũng tạo được nhưng chưa vào được công ty; email đã có thì từ chối', async () => {
+  const s = await start();
+  try {
+    const reg = (email: string, password: string) => fetch(s.base + '/api/fw/auth/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) });
+    assert.equal((await reg('khong-phai-email', 'matkhau-dai-1')).status, 400);
+    assert.equal((await reg('moi@gmail.test', 'ngan')).status, 400);
+    const ok = await reg('Moi@gmail.test', 'matkhau-dai-1');
+    assert.equal(ok.status, 200);
+    const cookie = (ok.headers.get('set-cookie') ?? '').split(';')[0];
+    const me = await (await fetch(s.base + '/api/fw/me', { headers: { cookie } })).json();
+    assert.equal(me.user.email, 'moi@gmail.test');
+    assert.equal((me.tenants ?? []).length, 0, 'tài khoản mới chưa thuộc công ty nào');
+    // Email đã có tài khoản (kể cả thành viên được mời sẵn) không đăng ký đè được.
+    assert.equal((await reg('moi@gmail.test', 'mat-khau-khac-1')).status, 409);
+    assert.equal((await reg('owner@acme.test', 'mat-khau-khac-1')).status, 409);
+    const login = await fetch(s.base + '/api/fw/auth/password', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'moi@gmail.test', password: 'matkhau-dai-1' }) });
+    assert.equal(login.status, 200);
+  } finally {
+    await s.close();
+  }
+});
