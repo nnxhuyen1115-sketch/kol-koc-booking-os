@@ -80,8 +80,20 @@ export const AdminPanel: React.FC<{ toast: Toast; onChanged: () => void }> = ({ 
     }
   };
   const pending = requests.filter((r) => r.status === 'pending');
+  const [acc, setAcc] = useState({ email: '', name: '', password: '' });
+  const accOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(acc.email.trim()) && acc.password.length >= 8;
   return (
     <div className="space-y-4">
+      <section className={card}>
+        <h2 className="text-sm font-bold text-slate-900 mb-1">Tạo tài khoản đăng nhập bằng mật khẩu</h2>
+        <p className="text-xs text-slate-500 mb-3">Dùng cho người không đăng nhập bằng Google. Nhập lại email đã có để đặt lại mật khẩu. Sau khi tạo, thêm họ vào công ty ở mục Thành viên.</p>
+        <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+          <input className={input} type="email" placeholder="Email" value={acc.email} onChange={(e) => setAcc({ ...acc, email: e.target.value })} />
+          <input className={input} placeholder="Tên hiển thị (tùy chọn)" value={acc.name} onChange={(e) => setAcc({ ...acc, name: e.target.value })} />
+          <input className={input} type="password" autoComplete="new-password" placeholder="Mật khẩu (từ 8 ký tự)" value={acc.password} onChange={(e) => setAcc({ ...acc, password: e.target.value })} />
+          <button className={primary} disabled={busy || !accOk} onClick={() => act(() => post('/api/fw/admin/users/password', { email: acc.email.trim(), name: acc.name, password: acc.password }).then(() => setAcc({ email: '', name: '', password: '' })), 'Đã lưu tài khoản')}>Lưu</button>
+        </div>
+      </section>
       <section className={card}>
         <h2 className="text-sm font-bold text-slate-900 mb-2 flex items-center gap-1.5"><Shield className="w-4 h-4 text-rose-500" /> Yêu cầu tạo công ty ({pending.length} chờ duyệt)</h2>
         {pending.length === 0 && <p className="text-xs text-slate-400">Không có yêu cầu nào đang chờ.</p>}

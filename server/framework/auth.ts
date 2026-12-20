@@ -21,7 +21,7 @@ export interface GoogleLoginConfig {
 
 export class LoginError extends Error {
   constructor(
-    public readonly code: 'not_configured' | 'bad_state' | 'token_exchange' | 'bad_id_token' | 'email_unverified' | 'not_invited',
+    public readonly code: 'not_configured' | 'bad_state' | 'token_exchange' | 'bad_id_token' | 'email_unverified' | 'not_invited' | 'weak_password' | 'throttled' | 'bad_credentials',
     message: string
   ) {
     super(message);
@@ -62,6 +62,9 @@ export const createFrameworkAuth = (
   const now = deps.now ?? (() => new Date());
   const platform = createPlatformStore(db);
   const states = new Map<string, number>();
+  const fails = new Map<string, { n: number; until: number }>();
+  const scrypt = (password: string, salt: Buffer) => crypto.scryptSync(password, salt, 64);
+  const DUMMY = crypto.randomBytes(16);
 
   const createSession = (userId: string) => {
     const token = crypto.randomBytes(32).toString('base64url');
@@ -124,6 +127,38 @@ export const createFrameworkAuth = (
       // Ai có email Google đã xác minh đều đăng nhập được. Người chưa thuộc công ty nào chỉ thấy form
       // gửi yêu cầu tạo công ty (quản trị nền tảng duyệt) — không đọc được dữ liệu tenant nào.
       const user = platform.upsertUser(claims.email, typeof claims.name === 'string' ? claims.name : null);
+      return { user, ...createSession(user.userId) };
+    },
+
+    /** Đặt mật khẩu cho một người (chỉ quản trị nền tảng gọi qua route). Tối thiểu 8 ký tự. */
+    setPassword(userId: string, password: string) {
+      if (typeof password !== 'string' || password.length < 8 || password.length > 200) throw new LoginError('weak_password', 'Mật khẩu cần từ 8 ký tự.');
+      const salt = crypto.randomBytes(16);
+      db.prepare(
+        'INSERT INTO user_passwords (user_id, salt, hash, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET salt = excluded.salt, hash = excluded.hash, updated_at = excluded.updated_at'
+      ).run(userId, salt.toString('hex'), scrypt(password, salt).toString('hex'), now().toISOString());
+    },
+
+    /** Đăng nhập bằng email + mật khẩu. Sai thì luôn báo chung một câu; khóa tạm sau 5 lần sai liên tiếp. */
+    loginWithPassword(email: string, password: string, ip = ''): { user: User; token: string; maxAgeSec: number } {
+      const key = `${String(email).trim().toLowerCase()}|${ip}`;
+      const t = now().getTime();
+      const f = fails.get(key);
+      if (f && f.until > t && f.n >= 5) throw new LoginError('throttled', 'Đăng nhập sai nhiều lần. Thử lại sau 15 phút.');
+      const bad = () => {
+        const cur = fails.get(key);
+        fails.set(key, { n: (cur && cur.until > t ? cur.n : 0) + 1, until: t + 15 * 60_000 });
+        return new LoginError('bad_credentials', 'Email hoặc mật khẩu chưa đúng.');
+      };
+      const row = db
+        .prepare('SELECT p.user_id, p.salt, p.hash FROM user_passwords p JOIN users u ON u.user_id = p.user_id WHERE u.email = ?')
+        .get(String(email).trim()) as { user_id: string; salt: string; hash: string } | undefined;
+      const salt = row ? Buffer.from(row.salt, 'hex') : DUMMY;
+      const got = scrypt(typeof password === 'string' ? password : '', salt);
+      if (!row || !crypto.timingSafeEqual(got, Buffer.from(row.hash, 'hex'))) throw bad();
+      fails.delete(key);
+      const user = platform.getUser(row.user_id);
+      if (!user) throw bad();
       return { user, ...createSession(user.userId) };
     },
 

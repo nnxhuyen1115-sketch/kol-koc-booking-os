@@ -571,3 +571,36 @@ test('HTTP: gợi ý hướng booking → tạo từ hướng (server tự tính
     await s.close();
   }
 });
+
+test('đăng nhập bằng email + mật khẩu: chỉ quản trị nền tảng cấp tài khoản; sai thì báo chung; khóa tạm sau 5 lần sai', async () => {
+  const s = await start();
+  try {
+    const body = { email: 'newbie@nowhere.test', password: 'matkhau-dai-1', name: 'Newbie' };
+    assert.equal((await s.call('owner', 'POST', '/api/fw/admin/users/password', body)).status, 403, 'người thường không cấp tài khoản được');
+    assert.equal((await s.call(null, 'POST', '/api/fw/admin/users/password', body)).status, 401);
+    // Biến owner@acme thành quản trị nền tảng để cấp tài khoản.
+    s.db.prepare('INSERT INTO platform_admins (user_id, created_at) VALUES (?, ?)').run(s.users.owner.userId, new Date().toISOString());
+    assert.equal((await s.call('owner', 'POST', '/api/fw/admin/users/password', { ...body, password: 'ngan' })).status, 400, 'mật khẩu < 8 ký tự bị từ chối');
+    assert.equal((await s.call('owner', 'POST', '/api/fw/admin/users/password', { ...body, email: 'khong-phai-email' })).status, 400);
+    assert.equal((await s.call('owner', 'POST', '/api/fw/admin/users/password', body)).status, 200);
+
+    const login = (email: string, password: string) => fetch(s.base + '/api/fw/auth/password', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) });
+    const ok = await login('NEWBIE@nowhere.test', 'matkhau-dai-1');
+    assert.equal(ok.status, 200);
+    const cookie = ok.headers.get('set-cookie') ?? '';
+    assert.match(cookie, /cf_session=/);
+    assert.match(cookie, /HttpOnly/);
+    const me = await fetch(s.base + '/api/fw/me', { headers: { cookie: cookie.split(';')[0] } });
+    assert.equal((await me.json()).user.email, 'newbie@nowhere.test');
+    assert.equal((await fetch(s.base + '/api/fw/auth/password', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}' })).status, 415);
+
+    const wrong = await login('newbie@nowhere.test', 'sai-mat-khau');
+    const nouser = await login('khong-co@nowhere.test', 'sai-mat-khau');
+    assert.deepEqual([wrong.status, nouser.status], [401, 401]);
+    assert.equal((await wrong.json()).message, (await nouser.json()).message, 'không lộ email có tồn tại hay không');
+    for (let i = 0; i < 4; i++) await login('newbie@nowhere.test', 'sai');
+    assert.equal((await login('newbie@nowhere.test', 'matkhau-dai-1')).status, 429, 'bị khóa tạm dù nhập đúng');
+  } finally {
+    await s.close();
+  }
+});

@@ -30,17 +30,69 @@ const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   </div>
 );
 
+const GoogleMark: React.FC = () => (
+  <svg viewBox="0 0 48 48" className="h-5 w-5" aria-hidden="true">
+    <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" />
+    <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z" />
+    <path fill="#FBBC05" d="M10.5 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.1z" />
+    <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" />
+  </svg>
+);
+
 export const LoginScreen: React.FC = () => {
   const expired = new URLSearchParams(window.location.search).get('login') === 'expired';
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const r = await fetch('/api/fw/auth/password', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+      if (!r.ok) {
+        const body = (await r.json().catch(() => ({}))) as { message?: string };
+        setError(body.message ?? 'Không đăng nhập được.');
+        return;
+      }
+      window.location.assign('/?view=campaign-agent');
+    } catch {
+      setError('Không kết nối được máy chủ. Thử lại sau.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const field = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-100';
   return (
-    <Shell>
-      <div className={`${card} space-y-4 text-center`}>
-        <h1 className="text-xl font-bold text-slate-900">Đăng nhập</h1>
-        <p className="text-sm text-slate-500">Dùng tài khoản Google công việc. Sau khi đăng nhập, bạn chọn công ty để làm việc; mỗi công ty chỉ thấy dữ liệu của mình.</p>
-        {expired && <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2">Phiên đăng nhập trước đã hết hạn. Bấm đăng nhập lần nữa.</p>}
-        <a className={primary} href="/api/fw/auth/login"><LogIn className="w-4 h-4" /> Đăng nhập bằng Google</a>
+    <div className="min-h-screen grid lg:grid-cols-[1.1fr_1fr] bg-[#fcf8fa]">
+      <div className="hidden lg:flex flex-col justify-between bg-rose-700 p-14 text-white">
+        <div className="flex items-center gap-2.5 text-lg font-semibold tracking-tight"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-sm font-bold text-rose-700">CF</span> CreatorFlow</div>
+        <h2 className="max-w-md text-[34px] font-semibold leading-tight tracking-tight">Booking KOL/KOC gọn gàng, mọi bước do bạn duyệt.</h2>
+        <p className="text-xs text-rose-200">© CreatorFlow</p>
       </div>
-    </Shell>
+      <div className="flex items-center justify-center p-6">
+        <div className="w-full max-w-[400px]">
+          <div className="lg:hidden mb-8 flex items-center gap-2 text-base font-semibold text-slate-900"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-700 text-sm font-bold text-white">CF</span> CreatorFlow</div>
+          <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+            <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">Đăng nhập</h1>
+            {expired && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">Phiên đăng nhập đã hết hạn.</p>}
+            <form onSubmit={submit} className="space-y-3">
+              <input className={field} type="email" autoComplete="username" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <input className={field} type="password" autoComplete="current-password" placeholder="Mật khẩu" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
+              <button type="submit" disabled={busy || !email || !password} className="flex w-full items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-50">
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />} Đăng nhập
+              </button>
+            </form>
+            <div className="flex items-center gap-3 text-[11px] text-slate-400"><span className="h-px flex-1 bg-slate-200" />hoặc<span className="h-px flex-1 bg-slate-200" /></div>
+            <a href="/api/fw/auth/login" className="flex w-full items-center justify-center gap-3 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500">
+              <GoogleMark /> Tiếp tục với Google
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 };
 

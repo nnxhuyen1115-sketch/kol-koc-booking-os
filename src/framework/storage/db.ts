@@ -7,7 +7,7 @@ export type Db = DatabaseSync;
  * Không bảng nào trong danh sách này được chứa dữ liệu nghiệp vụ. Test schema kiểm tra điều này.
  */
 /** Bảng mức nền tảng (chưa/không thuộc tenant): danh tính, quản trị nền tảng, yêu cầu tạo công ty. */
-export const GLOBAL_IDENTITY_TABLES = ['users', 'login_sessions', 'platform_admins', 'tenant_requests'] as const;
+export const GLOBAL_IDENTITY_TABLES = ['users', 'login_sessions', 'platform_admins', 'tenant_requests', 'user_passwords'] as const;
 
 /** Mỗi phần tử là một migration; chỉ thêm vào cuối, không sửa migration đã chạy. */
 const MIGRATIONS: string[] = [
@@ -305,6 +305,14 @@ const MIGRATIONS: string[] = [
     reason      TEXT
   );
   CREATE UNIQUE INDEX tenant_join_requests_one_pending ON tenant_join_requests(tenant_id, user_id) WHERE status = 'pending';
+  `,
+  `
+  CREATE TABLE user_passwords (
+    user_id    TEXT PRIMARY KEY REFERENCES users(user_id),
+    salt       TEXT NOT NULL,
+    hash       TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
   `
 ];
 

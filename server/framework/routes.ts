@@ -115,6 +115,33 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
   };
   app.get('/api/fw/auth/callback', handleLoginCallback);
 
+  app.post('/api/fw/auth/password', (req: FrameworkRequest, res) => {
+    if (!req.is('application/json')) return res.status(415).json({ message: 'Yêu cầu phải là JSON.' });
+    try {
+      const { token, maxAgeSec } = auth.loginWithPassword(String(req.body?.email ?? ''), String(req.body?.password ?? ''), req.ip ?? '');
+      setSessionCookie(res, token, maxAgeSec, secure);
+      res.json({ ok: true });
+    } catch (e) {
+      if (e instanceof LoginError) return res.status(e.code === 'throttled' ? 429 : 401).json({ message: e.message });
+      sendError(res, e);
+    }
+  });
+
+  /** Quản trị nền tảng tạo/đặt lại mật khẩu cho một tài khoản (không cho tự đăng ký để tránh mạo danh email). */
+  app.post('/api/fw/admin/users/password', authed, (req: FrameworkRequest, res) => {
+    try {
+      if (!onboarding.isAdmin(req.fwUser!.userId)) return res.status(403).json({ message: 'Chỉ quản trị nền tảng.' });
+      const email = String(req.body?.email ?? '').trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ message: 'Email chưa đúng.' });
+      const user = platform.upsertUser(email, typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim() : null);
+      auth.setPassword(user.userId, String(req.body?.password ?? ''));
+      res.json({ ok: true, email: user.email });
+    } catch (e) {
+      if (e instanceof LoginError) return res.status(400).json({ message: e.message });
+      sendError(res, e);
+    }
+  });
+
   app.post('/api/fw/auth/logout', (req, res) => {
     auth.logout(sessionToken(req));
     clearSessionCookie(res);
