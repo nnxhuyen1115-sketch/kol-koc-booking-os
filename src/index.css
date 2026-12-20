@@ -145,3 +145,31 @@ body {
 @keyframes login-step { 0%,12%,100% { background-color: rgba(255,255,255,.1); color: #fff; } 4%,8% { background-color: #fff; color: #ad2559; } }
 .login-step { animation: login-step 4.5s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .login-blob, .login-float, .login-step, .login-rise { animation: none !important; } }
+
+/* ---- Trang đăng nhập v2: kính mờ, đèn rọi theo chuột, viền xoay, nút lóe sáng ---- */
+.login-hero { --mx: 30%; --my: 20%; }
+.login-hero::after { content: ''; position: absolute; inset: 0; background: radial-gradient(520px circle at var(--mx) var(--my), rgba(255,255,255,.16), transparent 60%); pointer-events: none; transition: background .15s; }
+.login-glass { background: linear-gradient(160deg, rgba(255,255,255,.2), rgba(255,255,255,.07)); border: 1px solid rgba(255,255,255,.28); backdrop-filter: blur(16px); box-shadow: 0 30px 60px -20px rgba(80,10,40,.55), inset 0 1px 0 rgba(255,255,255,.35); }
+.login-shimmer { background: linear-gradient(100deg, #fff 20%, #ffd3e3 40%, #fff 60%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: login-shine 5s linear infinite; }
+@keyframes login-shine { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+@keyframes login-pulse { 0% { box-shadow: 0 0 0 0 rgba(110,231,183,.7); } 100% { box-shadow: 0 0 0 9px rgba(110,231,183,0); } }
+.login-pulse { animation: login-pulse 1.6s ease-out infinite; }
+@keyframes login-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.login-fade { animation: login-fade .45s ease both; }
+@keyframes login-pop { 0% { opacity: 0; transform: scale(.7); } 70% { transform: scale(1.08); } 100% { opacity: 1; transform: scale(1); } }
+.login-pop { animation: login-pop .5s cubic-bezier(.2,.8,.3,1.2) both; }
+@keyframes login-slide { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+.login-row { animation: login-slide .6s cubic-bezier(.2,.7,.2,1) both; }
+.login-bar { transition: width 1.2s cubic-bezier(.3,.7,.2,1); }
+.login-ring { position: absolute; border-radius: 9999px; border: 1px solid rgba(190,40,90,.12); pointer-events: none; animation: login-breathe 9s ease-in-out infinite; }
+@keyframes login-breathe { 0%,100% { transform: scale(1); opacity: .7; } 50% { transform: scale(1.08); opacity: 1; } }
+.login-card-wrap { position: relative; border-radius: 20px; padding: 1.5px; overflow: hidden; box-shadow: 0 24px 60px -24px rgba(173,37,89,.35); }
+.login-card-wrap::before { content: ''; position: absolute; inset: -60%; background: conic-gradient(from 0deg, transparent 0 55%, #f472a0 75%, #ad2559 88%, transparent 100%); animation: login-spin 6s linear infinite; }
+@keyframes login-spin { to { transform: rotate(360deg); } }
+.login-card { position: relative; border-radius: 18.5px; background: #fff; }
+.login-btn { position: relative; overflow: hidden; background-image: linear-gradient(135deg, #e0457f, #ad2559); box-shadow: 0 8px 20px -8px rgba(173,37,89,.7); }
+.login-btn::after { content: ''; position: absolute; top: 0; left: -60%; width: 40%; height: 100%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.45), transparent); transform: skewX(-20deg); }
+.login-btn:not(:disabled):hover::after { animation: login-sweep .9s ease; }
+.login-btn:not(:disabled):hover { transform: translateY(-1px); }
+@keyframes login-sweep { to { left: 130%; } }
+@media (prefers-reduced-motion: reduce) { .login-shimmer, .login-pulse, .login-fade, .login-pop, .login-row, .login-ring, .login-card-wrap::before, .login-btn::after { animation: none !important; } .login-shimmer { color: #fff; background: none; } }
