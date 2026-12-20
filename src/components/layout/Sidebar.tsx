@@ -76,11 +76,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       title: tt('Dữ liệu & Quản trị', 'Data & Admin'),
       items: [
-        { id: 'data-hub', label: 'Data Hub', icon: Database, color: 'text-cyan-600', badge: 'Sync', badgeColor: 'bg-rose-100 text-rose-700' },
+        // Chỉ chủ công ty (owner) thấy Data Hub, Companies, Owner Control Center, Settings.
+        ...(currentUser.isOwner ? [{ id: 'data-hub' as NavigationRoute, label: 'Data Hub', icon: Database, color: 'text-cyan-600', badge: 'Sync', badgeColor: 'bg-rose-100 text-rose-700' }] : []),
         { id: 'products', label: 'Products', icon: Package, color: 'text-slate-400' },
-        { id: 'companies', label: 'Companies', icon: Building2, color: 'text-slate-400' },
+        ...(currentUser.isOwner ? [{ id: 'companies' as NavigationRoute, label: 'Companies', icon: Building2, color: 'text-slate-400' }] : []),
         ...(currentUser.isOwner ? [{ id: 'owner-control-center' as NavigationRoute, label: 'Owner Control Center', icon: LockKeyhole, color: 'text-slate-400' }] : []),
-        { id: 'settings', label: 'Settings', icon: Settings, color: 'text-slate-400' }
+        ...(currentUser.isOwner ? [{ id: 'settings' as NavigationRoute, label: 'Settings', icon: Settings, color: 'text-slate-400' }] : [])
       ]
     }
   ];
@@ -174,7 +175,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
             <div className="text-[11px] text-slate-400 flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-              <span className="truncate">{currentUser.isOwner ? 'OWNER' : (currentUser.role || 'Member')}</span>
+              <span className="truncate">{currentUser.isSystemOwner ? tt('CHỦ HỆ THỐNG', 'SYSTEM OWNER') : currentUser.isOwner ? 'OWNER' : (currentUser.role || 'Member')}</span>
             </div>
           </div>
         </button>

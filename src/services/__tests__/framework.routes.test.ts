@@ -691,3 +691,31 @@ test('nhắc việc qua email: mỗi người tự bật cho mình; chỉ gửi 
     await s.close();
   }
 });
+
+test('quản trị nền tảng kick người dùng: gỡ khỏi công ty, thu hồi phiên, chặn đăng nhập; không kick được mình/admin khác/chủ duy nhất; khôi phục được', async () => {
+  const s = await start();
+  const admin = createOnboardingStore(s.db).grantAdmin('boss@platform.test');
+  const adminCookie = `${SESSION_COOKIE}=${s.auth.createSession(admin.userId).token}`;
+  const call = (method: string, url: string) => fetch(s.base + url, { method, headers: { cookie: adminCookie, 'content-type': 'application/json' }, body: method === 'POST' ? '{}' : undefined });
+  try {
+    assert.equal((await s.call('owner', 'GET', '/api/fw/admin/users')).status, 403, 'chủ công ty không phải quản trị nền tảng');
+    assert.equal((await s.call('viewer', 'POST', `/api/fw/admin/users/${s.users.approver.userId}/kick`, {})).status, 403);
+    const list = await (await call('GET', '/api/fw/admin/users')).json();
+    assert.ok(list.some((u: { email: string; tenants: unknown[] }) => u.email === 'viewer@acme.test' && u.tenants.length === 1));
+
+    assert.equal((await call('POST', `/api/fw/admin/users/${admin.userId}/kick`)).status >= 400, true, 'không tự kick mình');
+    assert.equal((await call('POST', `/api/fw/admin/users/${s.users.owner.userId}/kick`)).status >= 400, true, 'chủ duy nhất của công ty thì phải chọn chủ khác trước');
+
+    assert.equal((await s.call('viewer', 'GET', '/api/fw/me')).status, 200);
+    assert.equal((await call('POST', `/api/fw/admin/users/${s.users.viewer.userId}/kick`)).status, 200);
+    assert.equal((await s.call('viewer', 'GET', '/api/fw/me')).status, 401, 'phiên bị thu hồi');
+    assert.equal(tenantScope(s.db, 'acme').getMembership(s.users.viewer.userId), null);
+    assert.equal(s.auth.resolveSession(s.auth.createSession(s.users.viewer.userId).token), null, 'bị chặn thì phiên mới cũng vô hiệu');
+
+    assert.equal((await call('POST', `/api/fw/admin/users/${s.users.viewer.userId}/restore`)).status, 200);
+    assert.equal((await s.call('viewer', 'GET', '/api/fw/me')).status, 200);
+    assert.deepEqual((await (await s.call('viewer', 'GET', '/api/fw/me')).json()).tenants, [], 'khôi phục xong vẫn chưa thuộc công ty nào');
+  } finally {
+    await s.close();
+  }
+});

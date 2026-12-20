@@ -21,7 +21,7 @@ export interface GoogleLoginConfig {
 
 export class LoginError extends Error {
   constructor(
-    public readonly code: 'not_configured' | 'bad_state' | 'token_exchange' | 'bad_id_token' | 'email_unverified' | 'not_invited' | 'weak_password' | 'throttled' | 'bad_credentials',
+    public readonly code: 'not_configured' | 'bad_state' | 'token_exchange' | 'bad_id_token' | 'email_unverified' | 'not_invited' | 'weak_password' | 'throttled' | 'bad_credentials' | 'blocked',
     message: string
   ) {
     super(message);
@@ -127,6 +127,7 @@ export const createFrameworkAuth = (
       // Ai có email Google đã xác minh đều đăng nhập được. Người chưa thuộc công ty nào chỉ thấy form
       // gửi yêu cầu tạo công ty (quản trị nền tảng duyệt) — không đọc được dữ liệu tenant nào.
       const user = platform.upsertUser(claims.email, typeof claims.name === 'string' ? claims.name : null);
+      if (platform.isBlocked(user.userId)) throw new LoginError('blocked', 'Tài khoản này đã bị chặn khỏi hệ thống. Liên hệ quản trị nền tảng.');
       return { user, ...createSession(user.userId) };
     },
 
@@ -159,6 +160,7 @@ export const createFrameworkAuth = (
       fails.delete(key);
       const user = platform.getUser(row.user_id);
       if (!user) throw bad();
+      if (platform.isBlocked(user.userId)) throw new LoginError('blocked', 'Tài khoản này đã bị chặn khỏi hệ thống. Liên hệ quản trị nền tảng.');
       return { user, ...createSession(user.userId) };
     },
 
@@ -175,6 +177,7 @@ export const createFrameworkAuth = (
         db.prepare('DELETE FROM login_sessions WHERE token_hash = ?').run(hashToken(token));
         return null;
       }
+      if (platform.isBlocked(r.user_id)) return null;
       return platform.getUser(r.user_id);
     },
 

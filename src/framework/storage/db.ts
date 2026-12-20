@@ -325,6 +325,10 @@ const MIGRATIONS: string[] = [
     last_weekly TEXT,
     PRIMARY KEY (tenant_id, user_id)
   );
+  `,
+  // 12: quản trị nền tảng có thể chặn (kick) một người ra khỏi toàn hệ thống.
+  `
+  ALTER TABLE users ADD COLUMN blocked_at TEXT;
   `
 ];
 

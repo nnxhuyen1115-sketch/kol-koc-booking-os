@@ -13,6 +13,8 @@ interface AIAgentCenterPageProps {
   bookings: BookingRecord[];
   /** Có quyền ghi thì mới đánh dấu xong / hoãn / giao việc. */
   canWrite?: boolean;
+  /** Chỉ chủ công ty mới vào được Data Hub để nhập Excel. */
+  canImport?: boolean;
   onUpdateBookings?: (b: BookingRecord[]) => void;
   onNavigate: (route: NavigationRoute) => void;
   onOpenCopilot?: (prompt?: string) => void;
@@ -134,7 +136,7 @@ const Delta: React.FC<{ now: number; before: number }> = ({ now, before }) => {
   return <span className={`text-[11px] font-semibold tabular-nums ${d > 0 ? 'text-emerald-600' : d < 0 ? 'text-rose-600' : 'text-slate-400'}`}>{d > 0 ? '▲ ' : d < 0 ? '▼ ' : '• '}{d === 0 ? tt('bằng kỳ trước', 'same as before') : Math.abs(d)}</span>;
 };
 
-export const AIAgentCenterPage: React.FC<AIAgentCenterPageProps> = ({ activeCompany, creators, bookings, canWrite, onUpdateBookings, onNavigate, onOpenCopilot }) => {
+export const AIAgentCenterPage: React.FC<AIAgentCenterPageProps> = ({ activeCompany, creators, bookings, canWrite, canImport, onUpdateBookings, onNavigate, onOpenCopilot }) => {
   const now = useMemo(() => new Date(), []);
   const checks = useMemo(() => runAgentChecks(creators, bookings, now), [creators, bookings, now]);
   const allTasks = useMemo(() => buildBookingTasks(bookings, now, true), [bookings, now]);
@@ -233,9 +235,9 @@ export const AIAgentCenterPage: React.FC<AIAgentCenterPageProps> = ({ activeComp
           <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight text-slate-900">{tt('Trung tâm AI Agent', 'AI Agent center')}</h1>
           <p className="mt-0.5 text-sm text-slate-500">{activeCompany.name} · {rows.length ? tt(`${rows.length} việc chưa xong, ${count('urgent')} việc gấp`, `${rows.length} open task(s), ${count('urgent')} urgent`) : tt('không có việc tồn đọng', 'nothing outstanding')}</p>
         </div>
-        <button onClick={() => onNavigate('data-hub')} title={tt('Nhập booking hàng loạt từ file Excel, có file mẫu để tải', 'Import bookings in bulk from Excel, with a template to download')} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
+        {canImport && <button onClick={() => onNavigate('data-hub')} title={tt('Nhập booking hàng loạt từ file Excel, có file mẫu để tải', 'Import bookings in bulk from Excel, with a template to download')} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
           <Download className="h-3.5 w-3.5 rotate-180 text-rose-500" /> {tt('Nhập booking từ Excel', 'Import bookings from Excel')}
-        </button>
+        </button>}
         {onOpenCopilot && (
           <button onClick={() => onOpenCopilot(tt('Tóm tắt việc cần làm từ các AI Agent', 'Summary of to-dos from the AI agents'))} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
             <Sparkles className="h-3.5 w-3.5 text-rose-500" /> {tt('Hỏi Trợ lý AI', 'Ask the AI assistant')}

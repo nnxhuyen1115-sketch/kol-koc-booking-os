@@ -165,6 +165,49 @@ export const createOnboardingStore = (db: Db) => {
       if (!store.isAdmin(adminUserId)) throw new NotPlatformAdminError();
       return platform.listTenants().map((t) => ({ ...t, members: tenantScope(db, t.tenantId).listMembers().length }));
     },
+    /** Mọi người dùng trong hệ thống + công ty họ thuộc (chỉ quản trị nền tảng). */
+    listUsers(adminUserId: string) {
+      if (!store.isAdmin(adminUserId)) throw new NotPlatformAdminError();
+      const users = db.prepare('SELECT user_id, email, name, created_at, blocked_at FROM users ORDER BY created_at').all() as Array<Record<string, unknown>>;
+      const mem = db.prepare('SELECT m.user_id, m.tenant_id, m.roles, t.name FROM memberships m JOIN tenants t ON t.tenant_id = m.tenant_id').all() as Array<Record<string, unknown>>;
+      return users.map((u) => ({
+        userId: String(u.user_id),
+        email: String(u.email),
+        name: (u.name as string | null) ?? null,
+        createdAt: String(u.created_at),
+        blocked: Boolean(u.blocked_at),
+        isPlatformAdmin: store.isAdmin(String(u.user_id)),
+        tenants: mem.filter((m) => m.user_id === u.user_id).map((m) => ({ tenantId: String(m.tenant_id), name: String(m.name), roles: JSON.parse(String(m.roles)) as string[] }))
+      }));
+    },
+    /**
+     * Kick: gỡ người này khỏi mọi công ty, thu hồi phiên đăng nhập và kết nối kênh (Gmail/Zalo/TikTok), rồi chặn đăng nhập lại.
+     * Không kick chính mình hay quản trị nền tảng khác; công ty chỉ còn người này làm chủ thì phải chọn chủ khác trước.
+     */
+    kickUser(adminUserId: string, userId: string) {
+      if (!store.isAdmin(adminUserId)) throw new NotPlatformAdminError();
+      if (adminUserId === userId) throw new OnboardingError('Bạn không thể tự kick chính mình.');
+      const target = platform.getUser(userId);
+      if (!target) throw new OnboardingError('Không có người dùng này.');
+      if (store.isAdmin(userId)) throw new OnboardingError('Đây là quản trị nền tảng. Hãy thu hồi quyền quản trị trước khi kick.');
+      tx(db, () => {
+        for (const t of platform.tenantsOfUser(userId)) tenantScope(db, t.tenantId).removeMember(userId, adminUserId);
+        db.prepare('DELETE FROM login_sessions WHERE user_id = ?').run(userId);
+        db.prepare('DELETE FROM channel_sessions WHERE account_id = ?').run(userId);
+        db.prepare('DELETE FROM channel_accounts WHERE account_id = ?').run(userId);
+        db.prepare('DELETE FROM digest_prefs WHERE user_id = ?').run(userId);
+        db.prepare("UPDATE tenant_join_requests SET status = 'cancelled' WHERE user_id = ? AND status = 'pending'").run(userId);
+        db.prepare("UPDATE tenant_requests SET status = 'cancelled' WHERE user_id = ? AND status = 'pending'").run(userId);
+        db.prepare('UPDATE users SET blocked_at = ? WHERE user_id = ?').run(nowIso(), userId);
+      });
+      return { ok: true, email: target.email };
+    },
+    /** Cho phép người đã bị kick đăng nhập lại (họ không có công ty nào cho tới khi được thêm lại). */
+    restoreUser(adminUserId: string, userId: string) {
+      if (!store.isAdmin(adminUserId)) throw new NotPlatformAdminError();
+      db.prepare('UPDATE users SET blocked_at = NULL WHERE user_id = ?').run(userId);
+      return { ok: true };
+    },
     setTenantStatus(adminUserId: string, tenantId: string, status: Tenant['status']) {
       if (!store.isAdmin(adminUserId)) throw new NotPlatformAdminError();
       if (!platform.getTenant(tenantId)) throw new OnboardingError('Không có công ty này.');

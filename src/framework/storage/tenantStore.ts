@@ -122,6 +122,9 @@ export const createPlatformStore = (db: Db) => ({
       | undefined;
     return r ? { userId: String(r.user_id), email: String(r.email), name: (r.name as string | null) ?? null } : null;
   },
+  isBlocked(userId: string): boolean {
+    return Boolean((db.prepare('SELECT blocked_at FROM users WHERE user_id = ?').get(userId) as { blocked_at: string | null } | undefined)?.blocked_at);
+  },
   getUser(userId: string): User | null {
     const r = db.prepare('SELECT user_id, email, name FROM users WHERE user_id = ?').get(userId) as Record<string, unknown> | undefined;
     return r ? { userId: String(r.user_id), email: String(r.email), name: (r.name as string | null) ?? null } : null;

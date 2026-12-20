@@ -278,7 +278,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-slate-900">Thành viên {activeCompany.name} ({allUsers.length})</h2>
-              <span className="text-[11px] text-slate-400">Bạn: {currentUser.role === 'OWNER' ? 'Chủ công ty' : currentUser.role === 'ADMIN' ? 'Người duyệt' : 'Người xem'}</span>
+              <span className="text-[11px] text-slate-400">Bạn: {currentUser.isSystemOwner ? 'Chủ hệ thống' : currentUser.role === 'OWNER' ? 'Chủ công ty' : currentUser.role === 'ADMIN' ? 'Người duyệt' : 'Người xem'}</span>
             </div>
             <div className="divide-y divide-slate-100">
               {allUsers.map((m) => (

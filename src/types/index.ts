@@ -548,6 +548,8 @@ export interface UserAccount {
   phone?: string;
   rejectionReason?: string;
   isOwner?: boolean;
+  /** Quản trị nền tảng: chủ cả hệ thống, có quyền như chủ ở mọi công ty. */
+  isSystemOwner?: boolean;
 }
 
 export interface AccessRequest {

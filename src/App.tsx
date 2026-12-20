@@ -101,6 +101,9 @@ const creatorsFromBookings = (records: BookingRecord[], companyId: string): Crea
   }));
 };
 
+/** Các mục chỉ chủ công ty (owner) xem được; người khác không thấy trên menu và vào bằng link cũng bị chặn. */
+export const OWNER_ONLY_ROUTES: NavigationRoute[] = ['owner-control-center', 'settings', 'companies', 'data-hub'];
+
 function AppContent() {
   const { currentUser, isApproved, isAdmin, me, activeTenant, switchTenant, canWrite, isOwner } = useAuth();
 
@@ -249,6 +252,11 @@ function AppContent() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
+  // Vào thẳng bằng link ?view=... vào mục chỉ dành cho owner thì đưa về Dashboard.
+  useEffect(() => {
+    if (OWNER_ONLY_ROUTES.includes(currentRoute) && !currentUser.isOwner) setCurrentRoute('dashboard');
+  }, [currentRoute, currentUser.isOwner]);
+
   // Workspace Switcher Handler
   // Đổi công ty: App được mount lại (key theo công ty) nên mọi dữ liệu nạp lại từ đầu.
   const handleSwitchCompany = (company: Company) => {
@@ -257,9 +265,9 @@ function AppContent() {
 
   // Navigation Handler
   const handleNavigate = (route: NavigationRoute) => {
-    if (route === 'owner-control-center' && !currentUser.isOwner) {
+    if (OWNER_ONLY_ROUTES.includes(route) && !currentUser.isOwner) {
       setCurrentRoute('dashboard');
-      showToast('Khu vực riêng của Owner', 'Tài khoản hiện tại không có quyền xem Operations Center.', 'warning');
+      showToast('Khu vực riêng của Owner', 'Chỉ chủ công ty mới xem được mục này.', 'warning');
       return;
     }
     setCurrentRoute(route);
@@ -970,6 +978,7 @@ function AppContent() {
                     creators={uniqueDisplayCreators}
                     bookings={visibleBookings}
                     canWrite={canWrite}
+                    canImport={Boolean(currentUser.isOwner)}
                     onUpdateBookings={handleUpdateBookings}
                     onNavigate={handleNavigate}
                     onOpenCopilot={handleOpenCopilot}
@@ -1016,7 +1025,7 @@ function AppContent() {
                   />
                 )}
 
-                {currentRoute === 'owner-control-center' && !currentUser.isOwner && (
+                {OWNER_ONLY_ROUTES.includes(currentRoute) && !currentUser.isOwner && (
                   <DashboardPage activeCompany={activeCompany} bookings={visibleBookings} onNavigate={handleNavigate} />
                 )}
               </>

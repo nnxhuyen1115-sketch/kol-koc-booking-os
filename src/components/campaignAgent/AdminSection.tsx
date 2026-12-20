@@ -61,10 +61,12 @@ export const AdminPanel: React.FC<{ toast: Toast; onChanged: () => void }> = ({ 
   const [requests, setRequests] = useState<TenantRequest[]>([]);
   const [tenants, setTenants] = useState<Array<{ tenantId: string; name: string; status: string; members: number; createdAt: string }>>([]);
   const [joins, setJoins] = useState<Array<{ id: string; email: string; tenantName: string; createdAt: string }>>([]);
+  const [users, setUsers] = useState<Array<{ userId: string; email: string; name: string | null; blocked: boolean; isPlatformAdmin: boolean; tenants: Array<{ tenantId: string; name: string; roles: string[] }> }>>([]);
   const [joinRole, setJoinRole] = useState<Record<string, 'viewer' | 'approver'>>({});
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     const [r, t, j] = await Promise.all([call<TenantRequest[]>('/api/fw/admin/tenant-requests'), call<typeof tenants>('/api/fw/admin/tenants'), call<typeof joins>('/api/fw/admin/join-requests')]);
+    call<typeof users>('/api/fw/admin/users').then(setUsers).catch(() => undefined);
     setRequests(r);
     setTenants(t);
     setJoins(j);
@@ -132,6 +134,23 @@ export const AdminPanel: React.FC<{ toast: Toast; onChanged: () => void }> = ({ 
               </select>
               <button className={primary} disabled={busy} onClick={() => act(() => post(`/api/fw/admin/join-requests/${j.id}/approve`, { roles: [joinRole[j.id] ?? 'viewer'] }), tt(`Đã cho ${j.email} vào ${j.tenantName}`, `${j.email} was added to ${j.tenantName}`))}>{tt('Duyệt', 'Approve')}</button>
               <button className={secondary} disabled={busy} onClick={() => act(() => post(`/api/fw/admin/join-requests/${j.id}/reject`, {}), tt('Đã từ chối', 'Declined'))}>{tt('Từ chối', 'Decline')}</button>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className={card}>
+        <h2 className="text-sm font-bold text-slate-900 mb-2">{tt('Người dùng trong hệ thống (', 'Users in the system (')}{users.length})</h2>
+        <p className="text-xs text-slate-500 mb-2">{tt('Kick sẽ gỡ người đó khỏi mọi công ty, thu hồi phiên đăng nhập và kết nối Gmail/Zalo/TikTok, rồi chặn họ đăng nhập lại. Có thể khôi phục sau.', 'Kicking removes the person from every company, revokes their sessions and Gmail/Zalo/TikTok connections, and blocks them from signing in again. You can restore them later.')}</p>
+        <div className="divide-y divide-slate-100">
+          {users.map((u) => (
+            <div key={u.userId} className="flex flex-wrap items-center gap-2 py-2 text-xs">
+              <div className="min-w-0 flex-1">
+                <b className="text-slate-900">{u.email}</b>{u.name ? <span className="text-slate-500"> · {u.name}</span> : null}
+                <p className="text-slate-400">{u.tenants.length ? u.tenants.map((t) => `${t.name} (${t.roles.join(', ')})`).join(' · ') : tt('Chưa thuộc công ty nào', 'Not in any company')}</p>
+              </div>
+              {u.isPlatformAdmin ? <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700">{tt('Chủ hệ thống', 'System owner')}</span>
+                : u.blocked ? (<><span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">{tt('Đã bị chặn', 'Blocked')}</span><button className={secondary} disabled={busy} onClick={() => act(() => post(`/api/fw/admin/users/${u.userId}/restore`, {}), tt(`Đã khôi phục ${u.email}`, `Restored ${u.email}`))}>{tt('Khôi phục', 'Restore')}</button></>)
+                : <button className="inline-flex items-center rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50" disabled={busy} onClick={() => { if (confirm(tt(`Kick ${u.email} khỏi hệ thống? Họ sẽ bị gỡ khỏi mọi công ty và không đăng nhập lại được cho tới khi bạn khôi phục.`, `Kick ${u.email} from the system? They will be removed from every company and cannot sign in until you restore them.`))) act(() => post(`/api/fw/admin/users/${u.userId}/kick`, {}), tt(`Đã kick ${u.email}`, `Kicked ${u.email}`)); }}>{tt('Kick khỏi hệ thống', 'Kick from system')}</button>}
             </div>
           ))}
         </div>

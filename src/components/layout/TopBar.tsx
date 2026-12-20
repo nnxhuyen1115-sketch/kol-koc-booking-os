@@ -26,7 +26,8 @@ import { ApprovalModal } from '../auth/ApprovalModal';
 import { ProductBadge } from '../common/ProductBadge';
 import { LanguageSwitch, tt } from '../../i18n';
 
-const renderRoleBadge = (role: UserRole | null | undefined, isOwner?: boolean) => {
+const renderRoleBadge = (role: UserRole | null | undefined, isOwner?: boolean, isSystemOwner?: boolean) => {
+  if (isSystemOwner) return <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase bg-violet-50 text-violet-700">{tt('Chủ hệ thống', 'System owner')}</span>;
   const effectiveRole = isOwner ? 'OWNER' : role;
   if (!effectiveRole) return null;
 
@@ -632,7 +633,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 {currentUser.name}
               </span>
               <span className="text-[10px] text-slate-400 block leading-none mt-0.5 font-medium">
-                {currentUser.isOwner ? 'OWNER' : currentUser.role || currentUser.status}
+                {currentUser.isSystemOwner ? tt('CHỦ HỆ THỐNG', 'SYSTEM OWNER') : currentUser.isOwner ? 'OWNER' : currentUser.role || currentUser.status}
               </span>
             </div>
             <ChevronDown className={`w-3.5 h-3.5 text-slate-400 hidden sm:block transition-transform duration-200 ${isUserMenuOpen ? 'rotate-180' : ''}`} />
@@ -667,7 +668,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       {currentUser.workspaceMembership || activeCompany?.name || 'SAKOS'}
                     </div>
                     <div className="mt-2 flex items-center gap-1.5 flex-wrap">
-                      {renderRoleBadge(currentUser.role, currentUser.isOwner)}
+                      {renderRoleBadge(currentUser.role, currentUser.isOwner, currentUser.isSystemOwner)}
                       {renderStatusBadge(currentUser.status)}
                     </div>
                   </div>

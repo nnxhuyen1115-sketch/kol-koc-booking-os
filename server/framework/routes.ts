@@ -245,6 +245,9 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
     if (!r) throw new JoinError('Không có yêu cầu này.');
     return workspace.decide(r.tenantId, r.id, req.fwUser!.userId, { approve: false, reason: req.body?.reason });
   }));
+  app.get('/api/fw/admin/users', authed, wrap((req) => onboarding.listUsers(req.fwUser!.userId)));
+  app.post('/api/fw/admin/users/:userId/kick', authed, wrap((req) => onboarding.kickUser(req.fwUser!.userId, String(req.params.userId))));
+  app.post('/api/fw/admin/users/:userId/restore', authed, wrap((req) => onboarding.restoreUser(req.fwUser!.userId, String(req.params.userId))));
   app.get('/api/fw/admin/tenants', authed, wrap((req) => onboarding.tenants(req.fwUser!.userId)));
   app.post(
     '/api/fw/admin/tenants/:tenantId/status',
