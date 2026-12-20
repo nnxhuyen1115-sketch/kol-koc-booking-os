@@ -226,6 +226,24 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
     wrap((req) => onboarding.approve(req.fwUser!.userId, String(req.params.id), { tenantId: typeof req.body?.tenantId === 'string' ? req.body.tenantId : undefined }))
   );
   app.post('/api/fw/admin/tenant-requests/:id/reject', authed, wrap((req) => onboarding.reject(req.fwUser!.userId, String(req.params.id), req.body?.reason)));
+  // Quản trị nền tảng xem và duyệt yêu cầu vào bất kỳ công ty nào (chủ công ty vẫn duyệt được công ty của mình).
+  const adminOnly = (req: FrameworkRequest) => {
+    if (!onboarding.isAdmin(req.fwUser!.userId)) throw new NotPlatformAdminError();
+  };
+  app.get('/api/fw/admin/join-requests', authed, wrap((req) => (adminOnly(req), workspace.pendingAll())));
+  app.post('/api/fw/admin/join-requests/:id/approve', authed, wrap((req) => {
+    adminOnly(req);
+    const r = workspace.get(String(req.params.id));
+    if (!r) throw new JoinError('Không có yêu cầu này.');
+    const roles = Array.isArray(req.body?.roles) ? req.body.roles.filter(isRole) : ['viewer'];
+    return workspace.decide(r.tenantId, r.id, req.fwUser!.userId, { approve: true, roles });
+  }));
+  app.post('/api/fw/admin/join-requests/:id/reject', authed, wrap((req) => {
+    adminOnly(req);
+    const r = workspace.get(String(req.params.id));
+    if (!r) throw new JoinError('Không có yêu cầu này.');
+    return workspace.decide(r.tenantId, r.id, req.fwUser!.userId, { approve: false, reason: req.body?.reason });
+  }));
   app.get('/api/fw/admin/tenants', authed, wrap((req) => onboarding.tenants(req.fwUser!.userId)));
   app.post(
     '/api/fw/admin/tenants/:tenantId/status',

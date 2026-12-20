@@ -154,6 +154,10 @@ export const createWorkspaceStore = (db: Db, now: () => number = Date.now) => {
     pending(tenantId: string): JoinRequest[] {
       return (db.prepare(`${SELECT_JOIN} WHERE j.tenant_id = ? AND j.status = 'pending' ORDER BY j.created_at`).all(tenantId) as Record<string, unknown>[]).map(toJoin);
     },
+    /** Mọi yêu cầu vào công ty đang chờ, dành cho quản trị nền tảng. */
+    pendingAll(): JoinRequest[] {
+      return (db.prepare(`${SELECT_JOIN} WHERE j.status = 'pending' ORDER BY j.created_at`).all() as Record<string, unknown>[]).map(toJoin);
+    },
     decide(tenantId: string, id: string, actorUserId: string, decision: { approve: boolean; roles?: string[]; reason?: unknown }) {
       const r = store.get(id);
       // Khóa theo tenant: owner công ty A không duyệt được yêu cầu vào công ty B.

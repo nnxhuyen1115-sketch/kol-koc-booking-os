@@ -626,3 +626,37 @@ test('tự đăng ký bằng email + mật khẩu: email nào cũng tạo đư�
     await s.close();
   }
 });
+
+test('quản trị nền tảng xem và duyệt yêu cầu vào công ty bất kỳ; người thường thì không', async () => {
+  const logs: string[] = [];
+  const orig = console.log;
+  console.log = (...a: unknown[]) => void logs.push(a.join(' '));
+  let s: Awaited<ReturnType<typeof start>>;
+  try {
+    s = await start();
+  } finally {
+    console.log = orig;
+  }
+  try {
+    const token = logs.join('\n').match(/setup-admin\?token=([\w-]+)/)?.[1];
+    assert.equal((await s.call('viewer', 'GET', `/api/fw/setup-admin?token=${token}`)).status, 302);
+    // Chỉ gõ tên công ty, không mã: thành yêu cầu chờ duyệt.
+    const sent = await (await s.call('newbie', 'POST', '/api/fw/join', { companyName: 'acme' })).json();
+    assert.equal(sent.joined, false);
+    // Người thường không xem/duyệt được ở cấp nền tảng.
+    assert.equal((await s.call('approver', 'GET', '/api/fw/admin/join-requests')).status, 403);
+    assert.equal((await s.call('approver', 'POST', `/api/fw/admin/join-requests/${sent.request.id}/approve`, {})).status, 403);
+    // Admin thấy yêu cầu (kèm tên công ty) và duyệt được dù không phải thành viên Acme.
+    const list = await (await s.call('viewer', 'GET', '/api/fw/admin/join-requests')).json();
+    assert.deepEqual(list.map((j: { email: string; tenantName: string }) => [j.email, j.tenantName]), [['newbie@nowhere.test', 'Acme']]);
+    const ok = await s.call('viewer', 'POST', `/api/fw/admin/join-requests/${sent.request.id}/approve`, { roles: ['viewer'] });
+    assert.equal(ok.status, 200);
+    const me = await (await s.call('newbie', 'GET', '/api/fw/me')).json();
+    assert.deepEqual(me.tenants.map((t: { tenantId: string; roles: string[] }) => [t.tenantId, t.roles]), [['acme', ['viewer']]]);
+    assert.equal((await (await s.call('viewer', 'GET', '/api/fw/admin/join-requests')).json()).length, 0);
+    // Duyệt lần hai báo đã xử lý.
+    assert.equal((await s.call('viewer', 'POST', `/api/fw/admin/join-requests/${sent.request.id}/approve`, {})).status, 400);
+  } finally {
+    await s!.close();
+  }
+});

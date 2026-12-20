@@ -3,7 +3,7 @@ import { Building2, Check, LogOut, RefreshCw, Shield, X } from 'lucide-react';
 
 import type { Campaign } from '../../framework/core/campaign/model';
 import { Me, TenantRequest, call, post, primary, secondary, card, Toast, input } from './shared';
-import { tt } from '../../i18n';
+import { locale, tt } from '../../i18n';
 
 /** Người chưa thuộc công ty nào: gửi yêu cầu tạo công ty, quản trị nền tảng duyệt. */
 export const Onboarding: React.FC<{ me: Me; reload: () => Promise<void>; onLogout: () => void; toast: Toast; onCreated: (tenantId: string) => void }> = ({ me, reload, onLogout, toast, onCreated }) => {
@@ -60,11 +60,14 @@ export const Onboarding: React.FC<{ me: Me; reload: () => Promise<void>; onLogou
 export const AdminPanel: React.FC<{ toast: Toast; onChanged: () => void }> = ({ toast, onChanged }) => {
   const [requests, setRequests] = useState<TenantRequest[]>([]);
   const [tenants, setTenants] = useState<Array<{ tenantId: string; name: string; status: string; members: number; createdAt: string }>>([]);
+  const [joins, setJoins] = useState<Array<{ id: string; email: string; tenantName: string; createdAt: string }>>([]);
+  const [joinRole, setJoinRole] = useState<Record<string, 'viewer' | 'approver'>>({});
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
-    const [r, t] = await Promise.all([call<TenantRequest[]>('/api/fw/admin/tenant-requests'), call<typeof tenants>('/api/fw/admin/tenants')]);
+    const [r, t, j] = await Promise.all([call<TenantRequest[]>('/api/fw/admin/tenant-requests'), call<typeof tenants>('/api/fw/admin/tenants'), call<typeof joins>('/api/fw/admin/join-requests')]);
     setRequests(r);
     setTenants(t);
+    setJoins(j);
   }, []);
   useEffect(() => { load().catch((e) => toast(tt('Không tải được', 'Could not load'), e.message, 'error')); }, [load, toast]);
   const act = async (fn: () => Promise<unknown>, ok: string) => {
@@ -110,6 +113,25 @@ export const AdminPanel: React.FC<{ toast: Toast; onChanged: () => void }> = ({ 
                 <button className={primary} disabled={busy} onClick={() => act(() => post(`/api/fw/admin/tenant-requests/${r.id}/approve`), tt(`Đã tạo công ty ${r.companyName}`, `Company ${r.companyName} created`))}><Check className="w-3.5 h-3.5" /> {tt('Duyệt & tạo công ty', 'Approve & create company')}</button>
                 <button className={secondary} disabled={busy} onClick={() => { const reason = prompt(tt('Lý do từ chối (người gửi sẽ thấy):', 'Reason for declining (the sender will see it):')); if (reason?.trim()) act(() => post(`/api/fw/admin/tenant-requests/${r.id}/reject`, { reason }), tt('Đã từ chối', 'Declined')); }}><X className="w-3.5 h-3.5" /> {tt('Từ chối', 'Decline')}</button>
               </div>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className={card}>
+        <h2 className="text-sm font-bold text-slate-900 mb-2">{tt('Yêu cầu vào công ty (', 'Requests to join a company (')}{joins.length})</h2>
+        <p className="text-xs text-slate-500 mb-2">{tt('Người có tài khoản gõ tên công ty nhưng không có mã. Bạn duyệt ở đây, hoặc chủ công ty đó duyệt trong Cài đặt công ty.', 'People who typed a company name without a code. You approve here, or that company\'s owner approves in Company settings.')}</p>
+        {joins.length === 0 && <p className="text-xs text-slate-400">{tt('Không có ai đang chờ.', 'Nobody is waiting.')}</p>}
+        <div className="space-y-2">
+          {joins.map((j) => (
+            <div key={j.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-100 p-3 text-xs">
+              <b className="text-slate-900">{j.email}</b>
+              <span className="text-slate-500 flex-1">→ {j.tenantName} · {new Date(j.createdAt).toLocaleString(locale())}</span>
+              <select className={input} style={{ width: 'auto' }} value={joinRole[j.id] ?? 'viewer'} onChange={(e) => setJoinRole({ ...joinRole, [j.id]: e.target.value as 'viewer' | 'approver' })}>
+                <option value="viewer">{tt('Người xem', 'Viewer')}</option>
+                <option value="approver">{tt('Người duyệt', 'Approver')}</option>
+              </select>
+              <button className={primary} disabled={busy} onClick={() => act(() => post(`/api/fw/admin/join-requests/${j.id}/approve`, { roles: [joinRole[j.id] ?? 'viewer'] }), tt(`Đã cho ${j.email} vào ${j.tenantName}`, `${j.email} was added to ${j.tenantName}`))}>{tt('Duyệt', 'Approve')}</button>
+              <button className={secondary} disabled={busy} onClick={() => act(() => post(`/api/fw/admin/join-requests/${j.id}/reject`, {}), tt('Đã từ chối', 'Declined'))}>{tt('Từ chối', 'Decline')}</button>
             </div>
           ))}
         </div>
