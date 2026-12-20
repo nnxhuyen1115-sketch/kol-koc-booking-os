@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react';
 import type { Campaign } from '../../framework/core/campaign/model';
 import type { BriefQuestionConfig } from '../../framework/core/config/tenantConfig';
 import { BriefChat } from './BriefChat';
+import { tt } from '../../i18n';
 import { HttpError, call, post, secondary, card, Run, SOURCE_VI } from './shared';
 
 export const BriefForm: React.FC<{ T: string; U: string; campaign: Campaign; hasBrief: boolean; canWrite: boolean; busy: string | null; run: Run }> = ({ T, U, campaign, hasBrief, canWrite, busy, run }) => {
@@ -16,14 +17,14 @@ export const BriefForm: React.FC<{ T: string; U: string; campaign: Campaign; has
   useEffect(load, [load]);
   if (data === 'error') return (
     <div role="alert" className={`${card} space-y-2 text-sm text-red-800 bg-red-50 border-red-200`}>
-      <p>Chưa tải được câu hỏi brief.</p>
-      <button className={secondary} onClick={load}>Thử lại</button>
+      <p>{tt('Chưa tải được câu hỏi brief.', 'Could not load the brief questions.')}</p>
+      <button className={secondary} onClick={load}>{tt('Thử lại', 'Try again')}</button>
     </div>
   );
   if (!data) return <div className={card}><Loader2 className="w-4 h-4 animate-spin text-slate-400" /></div>;
   const save = (answers: Record<string, string>) =>
-    run('brief', () => call(`${U}/brief`, { method: 'PUT', body: JSON.stringify({ answers }) }), 'Đã lưu brief').then(() => null).catch((e: HttpError) => (e.errors as Record<string, string>) ?? null);
-  const sourcesText = sources === null ? '…' : sources.length ? sources.join(', ') : 'chưa bật nguồn nào';
+    run('brief', () => call(`${U}/brief`, { method: 'PUT', body: JSON.stringify({ answers }) }), tt('Đã lưu brief', 'Brief saved')).then(() => null).catch((e: HttpError) => (e.errors as Record<string, string>) ?? null);
+  const sourcesText = sources === null ? '…' : sources.length ? sources.join(', ') : tt('chưa bật nguồn nào', 'no source enabled');
   return (
     <BriefChat
       questions={data.questions}
@@ -36,10 +37,10 @@ export const BriefForm: React.FC<{ T: string; U: string; campaign: Campaign; has
       onSave={save}
       onSaveAndSearch={async (answers) => {
         const errs = await save(answers);
-        if (!errs) await run('research', () => post(`${U}/research`), 'Đã tìm xong KOC — chọn người ở danh sách bên dưới');
+        if (!errs) await run('research', () => post(`${U}/research`), tt('Đã tìm xong KOC — chọn người ở danh sách bên dưới', 'Creator search done — choose people in the list below'));
         return errs;
       }}
-      onSearch={() => { run('research', () => post(`${U}/research`), 'Research xong'); }}
+      onSearch={() => { run('research', () => post(`${U}/research`), tt('Research xong', 'Research done')); }}
     />
   );
 };

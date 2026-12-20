@@ -3,6 +3,7 @@ import { Building2, Check, LogOut, RefreshCw, Shield, X } from 'lucide-react';
 
 import type { Campaign } from '../../framework/core/campaign/model';
 import { Me, TenantRequest, call, post, primary, secondary, card, Toast, input } from './shared';
+import { tt } from '../../i18n';
 
 /** Người chưa thuộc công ty nào: gửi yêu cầu tạo công ty, quản trị nền tảng duyệt. */
 export const Onboarding: React.FC<{ me: Me; reload: () => Promise<void>; onLogout: () => void; toast: Toast; onCreated: (tenantId: string) => void }> = ({ me, reload, onLogout, toast, onCreated }) => {
@@ -19,7 +20,7 @@ export const Onboarding: React.FC<{ me: Me; reload: () => Promise<void>; onLogou
       await reload();
       if (r?.status === 'approved' && r.tenantId) onCreated(r.tenantId);
     } catch (e) {
-      toast('Không thực hiện được', (e as Error).message, 'error');
+      toast(tt('Không thực hiện được', 'Could not complete the action'), (e as Error).message, 'error');
     } finally {
       setBusy(false);
     }
@@ -29,26 +30,26 @@ export const Onboarding: React.FC<{ me: Me; reload: () => Promise<void>; onLogou
       <div className="flex items-start gap-3">
         <div className="w-10 h-10 rounded-2xl bg-rose-600 text-white flex items-center justify-center shrink-0"><Building2 className="w-5 h-5" /></div>
         <div className="flex-1">
-          <h1 className="text-lg font-bold text-slate-900">{me.isPlatformAdmin ? 'Tạo công ty mới' : 'Đưa công ty của bạn lên Campaign Agent'}</h1>
-          <p className="text-xs text-slate-500">Đăng nhập: {me.user.email}. {me.isPlatformAdmin ? 'Bạn là quản trị nền tảng nên công ty được tạo ngay, bạn là owner + approver.' : 'Nếu công ty bạn đã dùng hệ thống, nhờ owner công ty mời email này. Nếu chưa, gửi yêu cầu tạo công ty bên dưới.'}</p>
+          <h1 className="text-lg font-bold text-slate-900">{me.isPlatformAdmin ? tt('Tạo công ty mới', 'Create a new company') : tt('Đưa công ty của bạn lên Campaign Agent', 'Bring your company to Campaign Agent')}</h1>
+          <p className="text-xs text-slate-500">{tt('Đăng nhập:', 'Signed in:')} {me.user.email}. {me.isPlatformAdmin ? tt('Bạn là quản trị nền tảng nên công ty được tạo ngay, bạn là owner + approver.', 'You are a platform admin, so the company is created right away and you become owner + approver.') : tt('Nếu công ty bạn đã dùng hệ thống, nhờ owner công ty mời email này. Nếu chưa, gửi yêu cầu tạo công ty bên dưới.', 'If your company already uses the system, ask its owner to invite this email. If not, send a company request below.')}</p>
         </div>
-        <button className={secondary} onClick={onLogout}><LogOut className="w-3.5 h-3.5" /> Thoát</button>
+        <button className={secondary} onClick={onLogout}><LogOut className="w-3.5 h-3.5" /> {tt('Thoát', 'Sign out')}</button>
       </div>
       {pending ? (
         <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800 flex flex-wrap items-center gap-2">
-          <span className="flex-1">Yêu cầu tạo <b>{pending.companyName}</b> đang chờ quản trị nền tảng duyệt.</span>
-          <button className={secondary} disabled={busy} onClick={() => reload()}><RefreshCw className="w-3.5 h-3.5" /> Kiểm tra lại</button>
-          <button className={secondary} disabled={busy} onClick={() => act(() => post(`/api/fw/tenant-requests/${pending.id}/cancel`), 'Đã hủy yêu cầu')}>Hủy yêu cầu</button>
+          <span className="flex-1">{tt('Yêu cầu tạo', 'Request to create')} <b>{pending.companyName}</b> {tt('đang chờ quản trị nền tảng duyệt.', 'is waiting for a platform admin to approve it.')}</span>
+          <button className={secondary} disabled={busy} onClick={() => reload()}><RefreshCw className="w-3.5 h-3.5" /> {tt('Kiểm tra lại', 'Check again')}</button>
+          <button className={secondary} disabled={busy} onClick={() => act(() => post(`/api/fw/tenant-requests/${pending.id}/cancel`), tt('Đã hủy yêu cầu', 'Request cancelled'))}>{tt('Hủy yêu cầu', 'Cancel request')}</button>
         </div>
       ) : (
         <>
-          {last?.status === 'rejected' && <p className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700">Yêu cầu "{last.companyName}" bị từ chối: {last.reason}</p>}
+          {last?.status === 'rejected' && <p className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700">{tt('Yêu cầu', 'Request')} "{last.companyName}" {tt('bị từ chối:', 'was declined:')} {last.reason}</p>}
           <div className="grid gap-2">
-            <input className={input} placeholder="Tên công ty (vd: Công ty TNHH Balo Đông Á)" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
-            <textarea className={input} rows={3} placeholder="Giới thiệu ngắn: ngành hàng, nhu cầu booking KOL/KOC… (không bắt buộc)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
-            <div><button className={primary} disabled={busy || name.trim().length < 2} onClick={() => act(() => post('/api/fw/tenant-requests', { companyName: name, note }), me.isPlatformAdmin ? 'Đã tạo công ty' : 'Đã gửi yêu cầu')}>{me.isPlatformAdmin ? 'Tạo công ty' : 'Gửi yêu cầu tạo công ty'}</button></div>
+            <input className={input} placeholder={tt('Tên công ty (vd: Công ty TNHH Balo Đông Á)', 'Company name (e.g. Dong A Backpack Co., Ltd)')} value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
+            <textarea className={input} rows={3} placeholder={tt('Giới thiệu ngắn: ngành hàng, nhu cầu booking KOL/KOC… (không bắt buộc)', 'Short intro: industry, KOL/KOC booking needs… (optional)')} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
+            <div><button className={primary} disabled={busy || name.trim().length < 2} onClick={() => act(() => post('/api/fw/tenant-requests', { companyName: name, note }), me.isPlatformAdmin ? tt('Đã tạo công ty', 'Company created') : tt('Đã gửi yêu cầu', 'Request sent'))}>{me.isPlatformAdmin ? tt('Tạo công ty', 'Create company') : tt('Gửi yêu cầu tạo công ty', 'Request company creation')}</button></div>
           </div>
-          <p className="text-[11px] text-slate-400">Khi được duyệt, bạn thành owner + approver của công ty mới, tự mời thành viên và nhập danh sách KOC. Không cần API key. Dữ liệu các công ty tách biệt hoàn toàn.</p>
+          <p className="text-[11px] text-slate-400">{tt('Khi được duyệt, bạn thành owner + approver của công ty mới, tự mời thành viên và nhập danh sách KOC. Không cần API key. Dữ liệu các công ty tách biệt hoàn toàn.', 'Once approved, you become owner + approver of the new company, can invite members and import a creator list. No API key needed. Each company\'s data is fully separate.')}</p>
         </>
       )}
     </div>
@@ -65,7 +66,7 @@ export const AdminPanel: React.FC<{ toast: Toast; onChanged: () => void }> = ({ 
     setRequests(r);
     setTenants(t);
   }, []);
-  useEffect(() => { load().catch((e) => toast('Không tải được', e.message, 'error')); }, [load, toast]);
+  useEffect(() => { load().catch((e) => toast(tt('Không tải được', 'Could not load'), e.message, 'error')); }, [load, toast]);
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
     try {
@@ -73,7 +74,7 @@ export const AdminPanel: React.FC<{ toast: Toast; onChanged: () => void }> = ({ 
       toast(ok, '', 'success');
       onChanged();
     } catch (e) {
-      toast('Không thực hiện được', (e as Error).message, 'error');
+      toast(tt('Không thực hiện được', 'Could not complete the action'), (e as Error).message, 'error');
     } finally {
       setBusy(false);
       await load().catch(() => undefined);
@@ -85,18 +86,18 @@ export const AdminPanel: React.FC<{ toast: Toast; onChanged: () => void }> = ({ 
   return (
     <div className="space-y-4">
       <section className={card}>
-        <h2 className="text-sm font-bold text-slate-900 mb-1">Tạo tài khoản đăng nhập bằng mật khẩu</h2>
-        <p className="text-xs text-slate-500 mb-3">Dùng cho người không đăng nhập bằng Google. Nhập lại email đã có để đặt lại mật khẩu. Sau khi tạo, thêm họ vào công ty ở mục Thành viên.</p>
+        <h2 className="text-sm font-bold text-slate-900 mb-1">{tt('Tạo tài khoản đăng nhập bằng mật khẩu', 'Create a password sign-in account')}</h2>
+        <p className="text-xs text-slate-500 mb-3">{tt('Dùng cho người không đăng nhập bằng Google. Nhập lại email đã có để đặt lại mật khẩu. Sau khi tạo, thêm họ vào công ty ở mục Thành viên.', 'For people who do not sign in with Google. Enter an existing email to reset its password. After creating it, add them to the company under Members.')}</p>
         <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
           <input className={input} type="email" placeholder="Email" value={acc.email} onChange={(e) => setAcc({ ...acc, email: e.target.value })} />
-          <input className={input} placeholder="Tên hiển thị (tùy chọn)" value={acc.name} onChange={(e) => setAcc({ ...acc, name: e.target.value })} />
-          <input className={input} type="password" autoComplete="new-password" placeholder="Mật khẩu (từ 8 ký tự)" value={acc.password} onChange={(e) => setAcc({ ...acc, password: e.target.value })} />
-          <button className={primary} disabled={busy || !accOk} onClick={() => act(() => post('/api/fw/admin/users/password', { email: acc.email.trim(), name: acc.name, password: acc.password }).then(() => setAcc({ email: '', name: '', password: '' })), 'Đã lưu tài khoản')}>Lưu</button>
+          <input className={input} placeholder={tt('Tên hiển thị (tùy chọn)', 'Display name (optional)')} value={acc.name} onChange={(e) => setAcc({ ...acc, name: e.target.value })} />
+          <input className={input} type="password" autoComplete="new-password" placeholder={tt('Mật khẩu (từ 8 ký tự)', 'Password (8+ characters)')} value={acc.password} onChange={(e) => setAcc({ ...acc, password: e.target.value })} />
+          <button className={primary} disabled={busy || !accOk} onClick={() => act(() => post('/api/fw/admin/users/password', { email: acc.email.trim(), name: acc.name, password: acc.password }).then(() => setAcc({ email: '', name: '', password: '' })), tt('Đã lưu tài khoản', 'Account saved'))}>{tt('Lưu', 'Save')}</button>
         </div>
       </section>
       <section className={card}>
-        <h2 className="text-sm font-bold text-slate-900 mb-2 flex items-center gap-1.5"><Shield className="w-4 h-4 text-rose-500" /> Yêu cầu tạo công ty ({pending.length} chờ duyệt)</h2>
-        {pending.length === 0 && <p className="text-xs text-slate-400">Không có yêu cầu nào đang chờ.</p>}
+        <h2 className="text-sm font-bold text-slate-900 mb-2 flex items-center gap-1.5"><Shield className="w-4 h-4 text-rose-500" /> {tt('Yêu cầu tạo công ty (', 'Company requests (')}{pending.length} {tt('chờ duyệt)', 'awaiting approval)')}</h2>
+        {pending.length === 0 && <p className="text-xs text-slate-400">{tt('Không có yêu cầu nào đang chờ.', 'No requests are waiting.')}</p>}
         <div className="space-y-2">
           {pending.map((r) => (
             <div key={r.id} className="rounded-xl border border-slate-100 p-3 text-xs space-y-1">
@@ -106,34 +107,34 @@ export const AdminPanel: React.FC<{ toast: Toast; onChanged: () => void }> = ({ 
               </div>
               {r.note && <p className="text-slate-600">{r.note}</p>}
               <div className="flex gap-2 pt-1">
-                <button className={primary} disabled={busy} onClick={() => act(() => post(`/api/fw/admin/tenant-requests/${r.id}/approve`), `Đã tạo công ty ${r.companyName}`)}><Check className="w-3.5 h-3.5" /> Duyệt & tạo công ty</button>
-                <button className={secondary} disabled={busy} onClick={() => { const reason = prompt('Lý do từ chối (người gửi sẽ thấy):'); if (reason?.trim()) act(() => post(`/api/fw/admin/tenant-requests/${r.id}/reject`, { reason }), 'Đã từ chối'); }}><X className="w-3.5 h-3.5" /> Từ chối</button>
+                <button className={primary} disabled={busy} onClick={() => act(() => post(`/api/fw/admin/tenant-requests/${r.id}/approve`), tt(`Đã tạo công ty ${r.companyName}`, `Company ${r.companyName} created`))}><Check className="w-3.5 h-3.5" /> {tt('Duyệt & tạo công ty', 'Approve & create company')}</button>
+                <button className={secondary} disabled={busy} onClick={() => { const reason = prompt(tt('Lý do từ chối (người gửi sẽ thấy):', 'Reason for declining (the sender will see it):')); if (reason?.trim()) act(() => post(`/api/fw/admin/tenant-requests/${r.id}/reject`, { reason }), tt('Đã từ chối', 'Declined')); }}><X className="w-3.5 h-3.5" /> {tt('Từ chối', 'Decline')}</button>
               </div>
             </div>
           ))}
         </div>
       </section>
       <section className={card}>
-        <h2 className="text-sm font-bold text-slate-900 mb-2">Các công ty ({tenants.length})</h2>
+        <h2 className="text-sm font-bold text-slate-900 mb-2">{tt('Các công ty (', 'Companies (')}{tenants.length})</h2>
         <table className="w-full text-xs">
-          <thead className="text-slate-400 text-left"><tr><th className="py-1">Công ty</th><th>Mã</th><th>Thành viên</th><th>Trạng thái</th><th /></tr></thead>
+          <thead className="text-slate-400 text-left"><tr><th className="py-1">{tt('Công ty', 'Company')}</th><th>{tt('Mã', 'Code')}</th><th>{tt('Thành viên', 'Members')}</th><th>{tt('Trạng thái', 'Status')}</th><th /></tr></thead>
           <tbody>
             {tenants.map((t) => (
               <tr key={t.tenantId} className="border-t border-slate-100">
                 <td className="py-1.5 font-semibold text-slate-800">{t.name}</td>
                 <td className="text-slate-500">{t.tenantId}</td>
                 <td>{t.members}</td>
-                <td className={t.status === 'active' ? 'text-emerald-600' : 'text-rose-600'}>{t.status === 'active' ? 'hoạt động' : 'tạm khóa'}</td>
+                <td className={t.status === 'active' ? 'text-emerald-600' : 'text-rose-600'}>{t.status === 'active' ? tt('hoạt động', 'active') : tt('tạm khóa', 'suspended')}</td>
                 <td className="text-right">
-                  <button className={secondary} disabled={busy} onClick={() => { const next = t.status === 'active' ? 'suspended' : 'active'; if (next === 'active' || confirm(`Tạm khóa ${t.name}? Mọi tác vụ của công ty này sẽ dừng.`)) act(() => post(`/api/fw/admin/tenants/${t.tenantId}/status`, { status: next }), next === 'active' ? 'Đã mở lại' : 'Đã tạm khóa'); }}>
-                    {t.status === 'active' ? 'Tạm khóa' : 'Mở lại'}
+                  <button className={secondary} disabled={busy} onClick={() => { const next = t.status === 'active' ? 'suspended' : 'active'; if (next === 'active' || confirm(tt(`Tạm khóa ${t.name}? Mọi tác vụ của công ty này sẽ dừng.`, `Suspend ${t.name}? All of this company's tasks will stop.`))) act(() => post(`/api/fw/admin/tenants/${t.tenantId}/status`, { status: next }), next === 'active' ? tt('Đã mở lại', 'Reactivated') : tt('Đã tạm khóa', 'Suspended')); }}>
+                    {t.status === 'active' ? tt('Tạm khóa', 'Suspend') : tt('Mở lại', 'Reactivate')}
                   </button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-        <p className="text-[11px] text-slate-400 mt-2">Quản trị nền tảng chỉ thấy thông tin chung; không xem được campaign, KOC hay tin nhắn bên trong công ty.</p>
+        <p className="text-[11px] text-slate-400 mt-2">{tt('Quản trị nền tảng chỉ thấy thông tin chung; không xem được campaign, KOC hay tin nhắn bên trong công ty.', 'Platform admins only see general information; they cannot see campaigns, creators or messages inside a company.')}</p>
       </section>
     </div>
   );

@@ -15,6 +15,7 @@ import {
 import { BookingRecord, Company, NavigationRoute } from '../types';
 import { KPICard } from '../components/common/KPICard';
 import { hasAssignedProduct } from '../utils/productColorCoding';
+import { tt } from '../i18n';
 
 interface DashboardPageProps {
   activeCompany: Company;
@@ -50,14 +51,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ activeCompany, boo
   }, [activeCompany.id, bookings]);
 
   const health = [
-    { label: 'Hoàn tất vận đơn', value: percent(data.tracking, data.total), count: `${data.tracking}/${data.total}`, color: 'bg-rose-500', text: 'text-rose-700', surface: 'bg-rose-50' },
-    { label: 'Tỷ lệ nội dung đã Air', value: percent(data.aired, data.total), count: `${data.aired}/${data.total}`, color: 'bg-rose-500', text: 'text-rose-700', surface: 'bg-rose-50' },
-    { label: 'Sẵn sàng Code Ads', value: percent(data.ads, data.total), count: `${data.ads}/${data.total}`, color: 'bg-violet-500', text: 'text-violet-700', surface: 'bg-violet-50' }
+    { label: tt('Hoàn tất vận đơn', 'Shipments completed'), value: percent(data.tracking, data.total), count: `${data.tracking}/${data.total}`, color: 'bg-rose-500', text: 'text-rose-700', surface: 'bg-rose-50' },
+    { label: tt('Tỷ lệ nội dung đã Air', 'Content aired rate'), value: percent(data.aired, data.total), count: `${data.aired}/${data.total}`, color: 'bg-rose-500', text: 'text-rose-700', surface: 'bg-rose-50' },
+    { label: tt('Sẵn sàng Code Ads', 'Ads code ready'), value: percent(data.ads, data.total), count: `${data.ads}/${data.total}`, color: 'bg-violet-500', text: 'text-violet-700', surface: 'bg-violet-50' }
   ];
   const funnel = [
-    { label: 'Tổng booking', value: data.total, color: 'bg-rose-400' },
-    { label: 'Có vận đơn', value: data.tracking, color: 'bg-rose-400' },
-    { label: 'Đã Air', value: data.aired, color: 'bg-rose-400' },
+    { label: tt('Tổng booking', 'Total bookings'), value: data.total, color: 'bg-rose-400' },
+    { label: tt('Có vận đơn', 'With tracking'), value: data.tracking, color: 'bg-rose-400' },
+    { label: tt('Đã Air', 'Aired'), value: data.aired, color: 'bg-rose-400' },
     { label: 'Code Ads', value: data.ads, color: 'bg-violet-400' }
   ];
   const chartMax = Math.max(data.total, 1);
@@ -68,45 +69,45 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ activeCompany, boo
         <div className="flex flex-wrap items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
           <div>
             <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-rose-500">
-              <BriefcaseBusiness className="h-3.5 w-3.5" /> Tổng quan điều hành
+              <BriefcaseBusiness className="h-3.5 w-3.5" /> {tt('Tổng quan điều hành', 'Executive overview')}
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-bold tracking-tight text-slate-950">Trung tâm điều hành Booking</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-950">{tt('Trung tâm điều hành Booking', 'Booking command center')}</h1>
               <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">{activeCompany.name}</span>
             </div>
-            <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-slate-500">Theo dõi hiệu suất creator, tiến độ vận hành và mức độ sẵn sàng thương mại trên một màn hình.</p>
+            <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-slate-500">{tt('Theo dõi hiệu suất creator, tiến độ vận hành và mức độ sẵn sàng thương mại trên một màn hình.', 'Track creator performance, operational progress and commercial readiness on one screen.')}</p>
           </div>
           <div className="flex gap-2">
             <button onClick={() => onNavigate('creators')} className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"><Search className="h-3.5 w-3.5 text-rose-500" />Creators</button>
-            <button onClick={() => onNavigate('booking-operations')} className="flex items-center gap-1.5 rounded-xl bg-rose-500 px-3.5 py-2 text-xs font-semibold text-white shadow-sm shadow-rose-200 transition hover:bg-rose-600"><FileSpreadsheet className="h-3.5 w-3.5" />Quản lý Booking</button>
+            <button onClick={() => onNavigate('booking-operations')} className="flex items-center gap-1.5 rounded-xl bg-rose-500 px-3.5 py-2 text-xs font-semibold text-white shadow-sm shadow-rose-200 transition hover:bg-rose-600"><FileSpreadsheet className="h-3.5 w-3.5" />{tt('Quản lý Booking', 'Manage Booking')}</button>
           </div>
         </div>
         <div className="grid grid-cols-1 divide-y divide-slate-100 bg-slate-50/60 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-          <div className="flex items-center gap-3 px-6 py-3.5"><div className="rounded-xl bg-rose-50 p-2 text-rose-500"><Target className="h-4 w-4" /></div><div><div className="text-[10px] uppercase tracking-wider text-slate-400">Trạng thái hệ thống</div><div className="text-xs font-bold text-slate-800">Sẵn sàng vận hành</div></div></div>
-          <div className="flex items-center gap-3 px-6 py-3.5"><div className="rounded-xl bg-rose-50 p-2 text-rose-600"><Truck className="h-4 w-4" /></div><div><div className="text-[10px] uppercase tracking-wider text-slate-400">Cần xử lý</div><div className="text-xs font-bold text-slate-800">{data.missingTracking} booking thiếu vận đơn</div></div></div>
-          <div className="flex items-center gap-3 px-6 py-3.5"><div className="rounded-xl bg-violet-50 p-2 text-violet-600"><ArrowUpRight className="h-4 w-4" /></div><div><div className="text-[10px] uppercase tracking-wider text-slate-400">Tiến độ nội dung</div><div className="text-xs font-bold text-slate-800">{percent(data.aired, data.total)}% đã Air</div></div></div>
+          <div className="flex items-center gap-3 px-6 py-3.5"><div className="rounded-xl bg-rose-50 p-2 text-rose-500"><Target className="h-4 w-4" /></div><div><div className="text-[10px] uppercase tracking-wider text-slate-400">{tt('Trạng thái hệ thống', 'System status')}</div><div className="text-xs font-bold text-slate-800">{tt('Sẵn sàng vận hành', 'Ready to operate')}</div></div></div>
+          <div className="flex items-center gap-3 px-6 py-3.5"><div className="rounded-xl bg-rose-50 p-2 text-rose-600"><Truck className="h-4 w-4" /></div><div><div className="text-[10px] uppercase tracking-wider text-slate-400">{tt('Cần xử lý', 'Needs attention')}</div><div className="text-xs font-bold text-slate-800">{data.missingTracking} {tt('booking thiếu vận đơn', 'bookings missing tracking')}</div></div></div>
+          <div className="flex items-center gap-3 px-6 py-3.5"><div className="rounded-xl bg-violet-50 p-2 text-violet-600"><ArrowUpRight className="h-4 w-4" /></div><div><div className="text-[10px] uppercase tracking-wider text-slate-400">{tt('Tiến độ nội dung', 'Content progress')}</div><div className="text-xs font-bold text-slate-800">{percent(data.aired, data.total)}{tt('% đã Air', '% aired')}</div></div></div>
         </div>
       </header>
 
       <section>
         <div className="mb-3 flex items-end justify-between">
-          <div><h2 className="text-sm font-bold uppercase tracking-wider text-slate-900">Chỉ số kinh doanh cốt lõi</h2><p className="mt-1 text-xs text-slate-500">Dữ liệu được cập nhật trực tiếp từ Booking Operations.</p></div>
-          <button onClick={() => onNavigate('analytics')} className="flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-700">Xem phân tích <ArrowUpRight className="h-3.5 w-3.5" /></button>
+          <div><h2 className="text-sm font-bold uppercase tracking-wider text-slate-900">{tt('Chỉ số kinh doanh cốt lõi', 'Core business metrics')}</h2><p className="mt-1 text-xs text-slate-500">{tt('Dữ liệu được cập nhật trực tiếp từ Booking Operations.', 'Data is updated live from Booking Operations.')}</p></div>
+          <button onClick={() => onNavigate('analytics')} className="flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-700">{tt('Xem phân tích', 'View analytics')} <ArrowUpRight className="h-3.5 w-3.5" /></button>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <KPICard title="Tổng booking" value={data.total} comparisonText="Bản ghi đang quản lý" icon={ClipboardCheck} iconBgColor="bg-rose-50" iconTextColor="text-rose-600" onClick={() => onNavigate('booking-operations')} />
-          <KPICard title="Creator duy nhất" value={data.creators} comparisonText="Theo Creator ID" icon={Users} iconBgColor="bg-pink-50" iconTextColor="text-pink-600" onClick={() => onNavigate('creators')} />
-          <KPICard title="Có mã vận đơn" value={data.tracking} comparisonText={`${data.missingTracking} chưa có mã vận đơn`} icon={Truck} iconBgColor="bg-rose-50" iconTextColor="text-rose-600" onClick={() => onNavigate('booking-operations')} />
-          <KPICard title="Đã Air" value={data.aired} comparisonText="Đã xuất bản nội dung" icon={Video} iconBgColor="bg-rose-50" iconTextColor="text-rose-700" onClick={() => onNavigate('booking-operations')} />
-          <KPICard title="Có Code Ads" value={data.ads} comparisonText="Sẵn sàng quảng cáo" icon={Package} iconBgColor="bg-violet-50" iconTextColor="text-violet-600" onClick={() => onNavigate('booking-operations')} />
-          <KPICard title="Chỉ số thương mại" value="—" comparisonText="Chờ dữ liệu doanh thu" icon={Plus} iconBgColor="bg-rose-50" iconTextColor="text-rose-500" isOptional />
+          <KPICard title={tt('Tổng booking', 'Total bookings')} value={data.total} comparisonText={tt('Bản ghi đang quản lý', 'Records under management')} icon={ClipboardCheck} iconBgColor="bg-rose-50" iconTextColor="text-rose-600" onClick={() => onNavigate('booking-operations')} />
+          <KPICard title={tt('Creator duy nhất', 'Unique creators')} value={data.creators} comparisonText="Theo Creator ID" icon={Users} iconBgColor="bg-pink-50" iconTextColor="text-pink-600" onClick={() => onNavigate('creators')} />
+          <KPICard title={tt('Có mã vận đơn', 'With tracking number')} value={data.tracking} comparisonText={tt(`${data.missingTracking} chưa có mã vận đơn`, `${data.missingTracking} without tracking number`)} icon={Truck} iconBgColor="bg-rose-50" iconTextColor="text-rose-600" onClick={() => onNavigate('booking-operations')} />
+          <KPICard title={tt('Đã Air', 'Aired')} value={data.aired} comparisonText={tt('Đã xuất bản nội dung', 'Content published')} icon={Video} iconBgColor="bg-rose-50" iconTextColor="text-rose-700" onClick={() => onNavigate('booking-operations')} />
+          <KPICard title={tt('Có Code Ads', 'With Ads code')} value={data.ads} comparisonText={tt('Sẵn sàng quảng cáo', 'Ready for ads')} icon={Package} iconBgColor="bg-violet-50" iconTextColor="text-violet-600" onClick={() => onNavigate('booking-operations')} />
+          <KPICard title={tt('Chỉ số thương mại', 'Commercial metrics')} value="—" comparisonText={tt('Chờ dữ liệu doanh thu', 'Waiting for revenue data')} icon={Plus} iconBgColor="bg-rose-50" iconTextColor="text-rose-500" isOptional />
         </div>
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-          <div><h2 className="text-sm font-bold uppercase tracking-wider text-slate-900">Phễu vận hành Booking</h2><p className="mt-1 text-xs text-slate-500">So sánh số lượng booking qua từng cột mốc thực thi.</p></div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-right"><div className="text-[10px] uppercase tracking-wider text-slate-400">Tỷ lệ hoàn tất</div><div className="text-lg font-black text-emerald-600">{percent(data.aired, data.total)}%</div></div>
+          <div><h2 className="text-sm font-bold uppercase tracking-wider text-slate-900">{tt('Phễu vận hành Booking', 'Booking operations funnel')}</h2><p className="mt-1 text-xs text-slate-500">{tt('So sánh số lượng booking qua từng cột mốc thực thi.', 'Compares the number of bookings at each execution milestone.')}</p></div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-right"><div className="text-[10px] uppercase tracking-wider text-slate-400">{tt('Tỷ lệ hoàn tất', 'Completion rate')}</div><div className="text-lg font-black text-emerald-600">{percent(data.aired, data.total)}%</div></div>
         </div>
         <div className="grid grid-cols-[42px_1fr] gap-3">
           <div className="flex h-52 flex-col justify-between py-1 text-right text-[9px] text-slate-400"><span>{chartMax}</span><span>{Math.round(chartMax * .75)}</span><span>{Math.round(chartMax * .5)}</span><span>{Math.round(chartMax * .25)}</span><span>0</span></div>
@@ -123,15 +124,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ activeCompany, boo
 
       <section className="grid grid-cols-1 gap-4 xl:grid-cols-[1.05fr_1.95fr]">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="mb-5"><h2 className="text-sm font-bold uppercase tracking-wider text-slate-900">Sức khỏe vận hành</h2><p className="mt-1 text-xs text-slate-500">Tỷ lệ hoàn thành theo toàn bộ booking.</p></div>
+          <div className="mb-5"><h2 className="text-sm font-bold uppercase tracking-wider text-slate-900">{tt('Sức khỏe vận hành', 'Operational health')}</h2><p className="mt-1 text-xs text-slate-500">{tt('Tỷ lệ hoàn thành theo toàn bộ booking.', 'Completion rate across all bookings.')}</p></div>
           <div className="space-y-5">
             {health.map((item) => <div key={item.label}><div className="mb-2 flex items-center justify-between"><div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${item.color}`} /><span className="text-xs font-semibold text-slate-700">{item.label}</span></div><div className="text-right"><span className={`text-sm font-bold ${item.text}`}>{item.value}%</span><span className="ml-1.5 text-[10px] text-slate-400">{item.count}</span></div></div><div className={`h-2 overflow-hidden rounded-full ${item.surface}`}><div className={`h-full rounded-full ${item.color} transition-all duration-700`} style={{ width: `${item.value}%` }} /></div></div>)}
           </div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="mb-5 flex items-center justify-between"><div><h2 className="text-sm font-bold uppercase tracking-wider text-slate-900">Hiệu suất theo sản phẩm</h2><p className="mt-1 text-xs text-slate-500">Phân bổ booking trên các sản phẩm đang hoạt động.</p></div><button onClick={() => onNavigate('products')} className="text-xs font-semibold text-rose-600 hover:text-rose-700">Danh mục sản phẩm</button></div>
-          {data.products.length ? <div className="space-y-4">{data.products.slice(0, 6).map(([name, count], index) => <div key={name}><div className="mb-1.5 flex items-center justify-between gap-4"><div className="flex min-w-0 items-center gap-2"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[9px] font-bold text-slate-500">{index + 1}</span><span className="truncate text-xs font-semibold text-slate-700">{name}</span></div><span className="shrink-0 text-xs font-bold text-rose-600">{count} booking</span></div><div className="h-2 overflow-hidden rounded-full bg-rose-50"><div className="h-full rounded-full bg-rose-400" style={{ width: `${Math.max(8, percent(count, data.total))}%` }} /></div></div>)}</div> : <div className="flex min-h-48 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 text-center"><div className="mb-3 rounded-2xl bg-white p-3 text-slate-400 shadow-sm"><Package className="h-5 w-5" /></div><div className="text-sm font-semibold text-slate-700">Chưa có dữ liệu sản phẩm</div><p className="mt-1 max-w-xs text-xs leading-relaxed text-slate-400">Import booking hoặc gán sản phẩm để xem hiệu suất theo danh mục.</p><button onClick={() => onNavigate('data-hub')} className="mt-3 text-xs font-semibold text-rose-600">Mở Data Hub</button></div>}
+          <div className="mb-5 flex items-center justify-between"><div><h2 className="text-sm font-bold uppercase tracking-wider text-slate-900">{tt('Hiệu suất theo sản phẩm', 'Performance by product')}</h2><p className="mt-1 text-xs text-slate-500">{tt('Phân bổ booking trên các sản phẩm đang hoạt động.', 'Booking distribution across active products.')}</p></div><button onClick={() => onNavigate('products')} className="text-xs font-semibold text-rose-600 hover:text-rose-700">{tt('Danh mục sản phẩm', 'Product catalog')}</button></div>
+          {data.products.length ? <div className="space-y-4">{data.products.slice(0, 6).map(([name, count], index) => <div key={name}><div className="mb-1.5 flex items-center justify-between gap-4"><div className="flex min-w-0 items-center gap-2"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[9px] font-bold text-slate-500">{index + 1}</span><span className="truncate text-xs font-semibold text-slate-700">{name}</span></div><span className="shrink-0 text-xs font-bold text-rose-600">{count} booking</span></div><div className="h-2 overflow-hidden rounded-full bg-rose-50"><div className="h-full rounded-full bg-rose-400" style={{ width: `${Math.max(8, percent(count, data.total))}%` }} /></div></div>)}</div> : <div className="flex min-h-48 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 text-center"><div className="mb-3 rounded-2xl bg-white p-3 text-slate-400 shadow-sm"><Package className="h-5 w-5" /></div><div className="text-sm font-semibold text-slate-700">{tt('Chưa có dữ liệu sản phẩm', 'No product data yet')}</div><p className="mt-1 max-w-xs text-xs leading-relaxed text-slate-400">{tt('Import booking hoặc gán sản phẩm để xem hiệu suất theo danh mục.', 'Import bookings or assign products to see performance by category.')}</p><button onClick={() => onNavigate('data-hub')} className="mt-3 text-xs font-semibold text-rose-600">{tt('Mở Data Hub', 'Open Data Hub')}</button></div>}
         </div>
       </section>
     </div>

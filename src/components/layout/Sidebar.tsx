@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { NavigationRoute } from '../../types';
 import { useAuth } from '../../context/AuthContext';
+import { tt } from '../../i18n';
 
 interface SidebarProps {
   currentRoute: NavigationRoute;
@@ -49,7 +50,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const groups: NavGroup[] = [
     {
-      title: 'Tổng quan',
+      title: tt('Tổng quan', 'Overview'),
       items: [
         { id: 'campaign-agent', label: 'Booking AI', icon: Bot, color: 'text-rose-500' },
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, color: 'text-violet-600' },
@@ -61,19 +62,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
       items: [
         { id: 'campaigns', label: 'Campaigns', icon: Megaphone, color: 'text-orange-500' },
         { id: 'creators', label: 'Creators', icon: Users, color: 'text-pink-500', badge: creatorsCount > 0 ? creatorsCount.toString() : undefined },
-        { id: 'booking-operations', label: 'Theo dõi Booking', icon: FileSpreadsheet, color: 'text-emerald-600' },
+        { id: 'booking-operations', label: tt('Theo dõi Booking', 'Booking Tracking'), icon: FileSpreadsheet, color: 'text-emerald-600' },
         { id: 'kanban', label: 'Kanban', icon: Kanban, color: 'text-amber-500' }
       ]
     },
     {
-      title: 'Tiếp cận & AI',
+      title: tt('Tiếp cận & AI', 'Outreach & AI'),
       items: [
         { id: 'outreach', label: 'Outreach', icon: Send, color: 'text-indigo-500', badge: outreachCount > 0 ? outreachCount.toString() : undefined, badgeColor: 'bg-indigo-100 text-indigo-700' },
         { id: 'agents', label: 'AI Agents', icon: Sparkles, color: 'text-violet-600', badge: 'New', badgeColor: 'bg-violet-600 text-white' }
       ]
     },
     {
-      title: 'Dữ liệu & Quản trị',
+      title: tt('Dữ liệu & Quản trị', 'Data & Admin'),
       items: [
         { id: 'data-hub', label: 'Data Hub', icon: Database, color: 'text-cyan-600', badge: 'Sync', badgeColor: 'bg-rose-100 text-rose-700' },
         { id: 'products', label: 'Products', icon: Package, color: 'text-slate-400' },
@@ -102,7 +103,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               CreatorFlow
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
             </h1>
-            <p className="text-[11px] text-slate-400 font-normal truncate">Quản lý Creator & Booking</p>
+            <p className="text-[11px] text-slate-400 font-normal truncate">{tt('Quản lý Creator & Booking', 'Creator & Booking management')}</p>
           </div>
         </div>
       </div>
@@ -155,7 +156,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <button
           onClick={() => onNavigate('settings')}
           className="w-full text-left flex items-center gap-3 p-2 rounded-lg hover:bg-slate-100 transition-colors group"
-          title="Xem cài đặt hồ sơ"
+          title={tt('Xem cài đặt hồ sơ', 'View profile settings')}
         >
           <div
             className={`w-8 h-8 rounded-full text-white font-bold flex items-center justify-center text-xs ring-2 shadow-2xs shrink-0 ${

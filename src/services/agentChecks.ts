@@ -1,4 +1,5 @@
 import type { BookingRecord, BookingStatus, Creator, NavigationRoute } from '../types';
+import { tt } from '../i18n';
 
 /**
  * Các "agent kiểm tra" của trang AI Agents: quy tắc chạy trên dữ liệu THẬT của công ty
@@ -26,12 +27,20 @@ export interface AgentCheck {
   action: { label: string; route: NavigationRoute };
 }
 
-export const STAGES: Array<{ id: AgentStage; label: string; hint: string }> = [
-  { id: 'find', label: 'Tìm & tiếp cận KOC', hint: 'Research, nhắn mời, follow-up, đọc phản hồi' },
-  { id: 'ship', label: 'Gửi hàng', hint: 'Mã vận đơn và tình trạng giao' },
-  { id: 'content', label: 'Nội dung & Air', hint: 'Video, leader duyệt, link Air, code Ads' },
-  { id: 'report', label: 'Báo cáo', hint: 'Phễu booking và tỷ lệ Air' }
+type StageDef = { id: AgentStage; label: string; hint: string };
+const stagesNow = (): StageDef[] => [
+  { id: 'find', label: tt('Tìm & tiếp cận KOC', 'Find & reach creators'), hint: tt('Research, nhắn mời, follow-up, đọc phản hồi', 'Research, invite, follow up, read replies') },
+  { id: 'ship', label: tt('Gửi hàng', 'Shipping'), hint: tt('Mã vận đơn và tình trạng giao', 'Tracking numbers and delivery status') },
+  { id: 'content', label: tt('Nội dung & Air', 'Content & Air'), hint: tt('Video, leader duyệt, link Air, code Ads', 'Video, leader approval, Air link, Ads code') },
+  { id: 'report', label: tt('Báo cáo', 'Reports'), hint: tt('Phễu booking và tỷ lệ Air', 'Booking funnel and Air rate') }
 ];
+/** Đọc lại theo ngôn ngữ hiện tại mỗi lần dùng. */
+export const STAGES: StageDef[] = new Proxy([] as StageDef[], {
+  get: (_t, k) => Reflect.get(stagesNow(), k),
+  has: (_t, k) => k in stagesNow(),
+  ownKeys: () => Reflect.ownKeys(stagesNow()),
+  getOwnPropertyDescriptor: (_t, k) => Reflect.getOwnPropertyDescriptor(stagesNow(), k)
+});
 
 const ORDER: BookingStatus[] = ['Accepted', 'Shipping Pending', 'In Transit', 'Delivered', 'Waiting Content', 'Waiting Leader Approval', 'Ready to Air', 'Posted', 'Completed'];
 const rank = (s: BookingStatus) => ORDER.indexOf(s);
@@ -92,49 +101,49 @@ export const runAgentChecks = (creators: Creator[], bookings: BookingRecord[], n
     {
       id: 'creator-data',
       stage: 'find',
-      name: 'Kiểm tra kho KOC',
-      does: 'Tìm KOC thiếu thông tin liên hệ hoặc thiếu số liệu, vì agent không nhắn hay chấm điểm được những người này.',
-      findings: [finding('KOC trong kho', creators.length, 'info'), finding('Thiếu Zalo/SĐT/email', noContact), finding('Thiếu GMV và follower', noMetrics)],
-      action: { label: 'Mở Creators', route: 'creators' }
+      name: tt('Kiểm tra kho KOC', 'Creator database check'),
+      does: tt('Tìm KOC thiếu thông tin liên hệ hoặc thiếu số liệu, vì agent không nhắn hay chấm điểm được những người này.', 'Finds creators with no contact details or missing metrics, because the agent cannot message or score them.'),
+      findings: [finding('KOC trong kho', creators.length, 'info'), finding(tt('Thiếu Zalo/SĐT/email', 'Missing Zalo/phone/email'), noContact), finding(tt('Thiếu GMV và follower', 'Missing GMV and followers'), noMetrics)],
+      action: { label: tt('Mở Creators', 'Open Creators'), route: 'creators' }
     },
     {
       id: 'shipping',
       stage: 'ship',
-      name: 'Theo dõi vận đơn',
-      does: 'Tìm booking đã đồng ý nhưng chưa gửi hàng, đã gửi mà thiếu mã vận đơn, hoặc giao quá 7 ngày.',
-      findings: [finding('Chờ gửi hàng', waitingShip.length), finding('Đã gửi nhưng thiếu mã vận đơn', shippedNoTracking), finding('Giao quá 7 ngày', slowTransit), finding('Đang giao', inTransit.length, 'info')],
-      note: transitNoDate ? `${transitNoDate} đơn đang giao chưa có ngày gửi nên chưa kiểm tra được giao chậm.` : undefined,
-      action: { label: 'Mở Theo dõi Booking', route: 'booking-operations' }
+      name: tt('Theo dõi vận đơn', 'Shipment tracking'),
+      does: tt('Tìm booking đã đồng ý nhưng chưa gửi hàng, đã gửi mà thiếu mã vận đơn, hoặc giao quá 7 ngày.', 'Finds bookings that agreed but have not shipped, shipped without a tracking number, or took over 7 days to deliver.'),
+      findings: [finding(tt('Chờ gửi hàng', 'Waiting to ship'), waitingShip.length), finding(tt('Đã gửi nhưng thiếu mã vận đơn', 'Shipped but no tracking number'), shippedNoTracking), finding(tt('Giao quá 7 ngày', 'Delivery over 7 days'), slowTransit), finding(tt('Đang giao', 'In delivery'), inTransit.length, 'info')],
+      note: transitNoDate ? tt(`${transitNoDate} đơn đang giao chưa có ngày gửi nên chưa kiểm tra được giao chậm.`, `${transitNoDate} shipment(s) in delivery have no ship date, so late delivery cannot be checked.`) : undefined,
+      action: { label: tt('Mở Theo dõi Booking', 'Open Booking Tracking'), route: 'booking-operations' }
     },
     {
       id: 'content',
       stage: 'content',
-      name: 'Theo dõi video & lịch Air',
-      does: 'Tìm KOC đã nhận hàng mà chưa có video, video chờ leader duyệt, và booking trễ ngày Air dự kiến.',
-      findings: [finding('Đã nhận hàng, chờ video', waitingVideo.length), finding('Chờ leader duyệt', at('Waiting Leader Approval')), finding('Trễ ngày Air dự kiến', overdueAir)],
-      note: noPlanned ? `${noPlanned} booking chưa Air không có ngày Air dự kiến nên chưa kiểm tra được trễ hạn.` : undefined,
-      action: { label: 'Mở Kanban', route: 'kanban' }
+      name: tt('Theo dõi video & lịch Air', 'Video & Air schedule tracking'),
+      does: tt('Tìm KOC đã nhận hàng mà chưa có video, video chờ leader duyệt, và booking trễ ngày Air dự kiến.', 'Finds creators who received the product but have no video yet, videos awaiting leader approval, and bookings past their planned Air date.'),
+      findings: [finding(tt('Đã nhận hàng, chờ video', 'Received, waiting for video'), waitingVideo.length), finding(tt('Chờ leader duyệt', 'Awaiting leader approval'), at('Waiting Leader Approval')), finding(tt('Trễ ngày Air dự kiến', 'Past planned Air date'), overdueAir)],
+      note: noPlanned ? tt(`${noPlanned} booking chưa Air không có ngày Air dự kiến nên chưa kiểm tra được trễ hạn.`, `${noPlanned} un-aired booking(s) have no planned Air date, so lateness cannot be checked.`) : undefined,
+      action: { label: tt('Mở Kanban', 'Open Kanban'), route: 'kanban' }
     },
     {
       id: 'air-data',
       stage: 'content',
-      name: 'Đối soát sau Air',
-      does: 'Tìm booking đã Air nhưng thiếu link video hoặc code Ads, vì thiếu những thứ này thì không chạy quảng cáo và đo đơn được.',
-      findings: [finding('Đã Air', aired.length, 'info'), finding('Thiếu link video Air', airedNoLink), finding('Thiếu code Ads', airedNoAds)],
-      action: { label: 'Mở Theo dõi Booking', route: 'booking-operations' }
+      name: tt('Đối soát sau Air', 'Post-Air reconciliation'),
+      does: tt('Tìm booking đã Air nhưng thiếu link video hoặc code Ads, vì thiếu những thứ này thì không chạy quảng cáo và đo đơn được.', 'Finds bookings that aired but lack a video link or Ads code, since without them ads cannot run and orders cannot be measured.'),
+      findings: [finding(tt('Đã Air', 'Aired'), aired.length, 'info'), finding(tt('Thiếu link video Air', 'Missing Air video link'), airedNoLink), finding(tt('Thiếu code Ads', 'Missing Ads code'), airedNoAds)],
+      action: { label: tt('Mở Theo dõi Booking', 'Open Booking Tracking'), route: 'booking-operations' }
     },
     {
       id: 'report',
       stage: 'report',
-      name: 'Báo cáo phễu',
-      does: 'Đếm booking ở từng mốc và tỷ lệ đã Air trên tổng booking.',
+      name: tt('Báo cáo phễu', 'Funnel report'),
+      does: tt('Đếm booking ở từng mốc và tỷ lệ đã Air trên tổng booking.', 'Counts bookings at each stage and the share that aired out of all bookings.'),
       findings: [
-        finding('Tổng booking', bookings.length, 'info'),
-        finding('Đang giao', inTransit.length, 'info'),
-        finding('Đã Air', aired.length, 'info'),
-        { label: 'Tỷ lệ Air (%)', count: airRate, tone: 'info' }
+        finding(tt('Tổng booking', 'Total bookings'), bookings.length, 'info'),
+        finding(tt('Đang giao', 'In delivery'), inTransit.length, 'info'),
+        finding(tt('Đã Air', 'Aired'), aired.length, 'info'),
+        { label: tt('Tỷ lệ Air (%)', 'Air rate (%)'), count: airRate, tone: 'info' }
       ],
-      action: { label: 'Mở Analytics', route: 'analytics' }
+      action: { label: tt('Mở Analytics', 'Open Analytics'), route: 'analytics' }
     }
   ];
   return checks;

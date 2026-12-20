@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Building2, KeyRound, Loader2, LogIn, LogOut, Plus, Send, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { workspaceApi } from '../../services/workspace';
+import { LanguageSwitch, tt, useI18n } from '../../i18n';
 
 /**
  * Cổng vào app:
@@ -22,8 +23,9 @@ const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
         <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-rose-500 to-violet-500 text-white flex items-center justify-center font-bold">CF</div>
         <div>
           <div className="text-lg font-extrabold text-slate-900">CreatorFlow</div>
-          <div className="text-xs text-slate-500">Quản lý Creator & Booking cho nhiều công ty</div>
+          <div className="text-xs text-slate-500">{tt('Quản lý Creator & Booking cho nhiều công ty', 'Creator & booking management for multiple companies')}</div>
         </div>
+        <LanguageSwitch className="ml-auto" />
       </div>
       {children}
     </div>
@@ -40,6 +42,7 @@ const GoogleMark: React.FC = () => (
 );
 
 export const LoginScreen: React.FC = () => {
+  const { t } = useI18n();
   const expired = new URLSearchParams(window.location.search).get('login') === 'expired';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -54,12 +57,12 @@ export const LoginScreen: React.FC = () => {
       const r = await fetch(signup ? '/api/fw/auth/register' : '/api/fw/auth/password', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
       if (!r.ok) {
         const body = (await r.json().catch(() => ({}))) as { message?: string };
-        setError(body.message ?? (signup ? 'Không tạo được tài khoản.' : 'Không đăng nhập được.'));
+        setError(body.message ?? (signup ? t('Không tạo được tài khoản.', 'Could not create the account.') : t('Không đăng nhập được.', 'Could not sign in.')));
         return;
       }
       window.location.assign('/?view=campaign-agent');
     } catch {
-      setError('Không kết nối được máy chủ. Thử lại sau.');
+      setError(t('Không kết nối được máy chủ. Thử lại sau.', 'Could not reach the server. Please try again.'));
     } finally {
       setBusy(false);
     }
@@ -71,9 +74,9 @@ export const LoginScreen: React.FC = () => {
         <span className="login-blob login-blob-a" /><span className="login-blob login-blob-b" /><span className="login-blob login-blob-c" />
         <div className="relative flex items-center gap-2.5 text-lg font-semibold tracking-tight"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-sm font-bold text-rose-700">CF</span> CreatorFlow</div>
         <div className="relative">
-          <h2 className="login-rise max-w-md text-[34px] font-semibold leading-tight tracking-tight">Booking KOL/KOC gọn gàng, mọi bước do bạn duyệt.</h2>
+          <h2 className="login-rise max-w-md text-[34px] font-semibold leading-tight tracking-tight">{t('Booking KOL/KOC gọn gàng, mọi bước do bạn duyệt.', 'Tidy KOL/KOC booking, every step approved by you.')}</h2>
           <div className="mt-9 flex flex-wrap items-center gap-2 text-xs font-medium">
-            {['Brief', 'Tìm creator', 'Duyệt', 'Booking', 'Hoàn tất'].map((step, i) => (
+            {['Brief', t('Tìm creator', 'Find creators'), t('Duyệt', 'Approve'), 'Booking', t('Hoàn tất', 'Done')].map((step, i) => (
               <React.Fragment key={step}>
                 <span className="login-step rounded-full border border-white/25 bg-white/10 px-3 py-1.5 backdrop-blur" style={{ animationDelay: `${i * 0.9}s` }}>{step}</span>
                 {i < 4 && <span className="text-white/40">→</span>}
@@ -83,40 +86,41 @@ export const LoginScreen: React.FC = () => {
         </div>
         <div className="login-float absolute right-12 top-32 w-48 rounded-xl border border-white/20 bg-white/10 p-3 backdrop-blur">
           <div className="flex items-center gap-2"><span className="h-8 w-8 rounded-full bg-white/80" /><div className="space-y-1.5"><span className="block h-2 w-20 rounded bg-white/70" /><span className="block h-2 w-12 rounded bg-white/40" /></div></div>
-          <span className="mt-3 inline-block rounded-full bg-emerald-400/90 px-2 py-0.5 text-[10px] font-semibold text-emerald-950">Đã duyệt</span>
+          <span className="mt-3 inline-block rounded-full bg-emerald-400/90 px-2 py-0.5 text-[10px] font-semibold text-emerald-950">{tt('Đã duyệt', 'Approved')}</span>
         </div>
         <div className="login-float login-float-2 absolute bottom-40 right-24 w-44 rounded-xl border border-white/20 bg-white/10 p-3 backdrop-blur">
           <div className="flex items-center gap-2"><span className="h-8 w-8 rounded-full bg-white/60" /><div className="space-y-1.5"><span className="block h-2 w-16 rounded bg-white/70" /><span className="block h-2 w-10 rounded bg-white/40" /></div></div>
-          <span className="mt-3 inline-block rounded-full bg-amber-300/90 px-2 py-0.5 text-[10px] font-semibold text-amber-950">Chờ duyệt</span>
+          <span className="mt-3 inline-block rounded-full bg-amber-300/90 px-2 py-0.5 text-[10px] font-semibold text-amber-950">{tt('Chờ duyệt', 'Pending')}</span>
         </div>
         <p className="relative text-xs text-rose-200">© CreatorFlow</p>
       </div>
-      <div className="flex items-center justify-center p-6">
+      <div className="relative flex items-center justify-center p-6">
+        <LanguageSwitch className="absolute right-6 top-6" />
         <div className="w-full max-w-[400px]">
           <div className="lg:hidden mb-8 flex items-center gap-2 text-base font-semibold text-slate-900"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-700 text-sm font-bold text-white">CF</span> CreatorFlow</div>
           <div className="login-rise space-y-5 rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-            <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">{signup ? 'Tạo tài khoản' : 'Đăng nhập'}</h1>
-            {expired && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">Phiên đăng nhập đã hết hạn.</p>}
+            <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">{signup ? t('Tạo tài khoản', 'Create account') : t('Đăng nhập', 'Sign in')}</h1>
+            {expired && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">{t('Phiên đăng nhập đã hết hạn.', 'Your session has expired.')}</p>}
             <form onSubmit={submit} className="space-y-3">
               <input className={field} type="email" autoComplete="username" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-              <input className={field} type="password" autoComplete={signup ? 'new-password' : 'current-password'} placeholder={signup ? 'Mật khẩu (từ 8 ký tự)' : 'Mật khẩu'} value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <input className={field} type="password" autoComplete={signup ? 'new-password' : 'current-password'} placeholder={signup ? t('Mật khẩu (từ 8 ký tự)', 'Password (8+ characters)') : t('Mật khẩu', 'Password')} value={password} onChange={(e) => setPassword(e.target.value)} required />
               {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
               <button type="submit" disabled={busy || !email || !password} className="flex w-full items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-50">
-                {busy && <Loader2 className="h-4 w-4 animate-spin" />} {signup ? 'Tạo tài khoản' : 'Đăng nhập'}
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />} {signup ? t('Tạo tài khoản', 'Create account') : t('Đăng nhập', 'Sign in')}
               </button>
             </form>
-            <div className="flex items-center gap-3 text-[11px] text-slate-400"><span className="h-px flex-1 bg-slate-200" />hoặc<span className="h-px flex-1 bg-slate-200" /></div>
+            <div className="flex items-center gap-3 text-[11px] text-slate-400"><span className="h-px flex-1 bg-slate-200" />{t('hoặc', 'or')}<span className="h-px flex-1 bg-slate-200" /></div>
             <a href="/api/fw/auth/login" className="flex w-full items-center justify-center gap-3 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500">
-              <GoogleMark /> Tiếp tục với Google
+              <GoogleMark /> {t('Tiếp tục với Google', 'Continue with Google')}
             </a>
             <p className="text-center text-xs text-slate-500">
-              {signup ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}{' '}
+              {signup ? t('Đã có tài khoản?', 'Already have an account?') : t('Chưa có tài khoản?', "Don't have an account?")}{' '}
               <button type="button" className="font-semibold text-rose-700 hover:underline" onClick={() => { setSignup(!signup); setError(''); }}>
-                {signup ? 'Đăng nhập' : 'Tạo tài khoản'}
+                {signup ? t('Đăng nhập', 'Sign in') : t('Tạo tài khoản', 'Create account')}
               </button>
             </p>
           </div>
-          <p className="mt-5 text-center text-[11px] text-slate-400"><a href="/terms.html" className="hover:underline">Điều khoản</a> · <a href="/privacy.html" className="hover:underline">Chính sách riêng tư</a></p>
+          <p className="mt-5 text-center text-[11px] text-slate-400"><a href="/terms.html" className="hover:underline">{t('Điều khoản', 'Terms')}</a> · <a href="/privacy.html" className="hover:underline">{t('Chính sách riêng tư', 'Privacy policy')}</a></p>
         </div>
       </div>
     </div>
@@ -124,6 +128,7 @@ export const LoginScreen: React.FC = () => {
 };
 
 export const CompanyChooser: React.FC<{ onDone?: () => void; onCancel?: () => void }> = ({ onDone, onCancel }) => {
+  const { t, lang } = useI18n();
   const { me, reloadMe, switchTenant, logout } = useAuth();
   const [mode, setMode] = useState<'join' | 'create'>('join');
   const [name, setName] = useState('');
@@ -153,7 +158,7 @@ export const CompanyChooser: React.FC<{ onDone?: () => void; onCancel?: () => vo
         switchTenant(r.tenant.tenantId);
         onDone?.();
       } else {
-        setMsg({ type: 'ok', text: `Đã gửi yêu cầu vào "${r.request.tenantName}". Khi chủ công ty duyệt, bạn bấm "Kiểm tra lại".` });
+        setMsg({ type: 'ok', text: t(`Đã gửi yêu cầu vào "${r.request.tenantName}". Khi chủ công ty duyệt, bạn bấm "Kiểm tra lại".`, `Request to join "${r.request.tenantName}" sent. Once the owner approves it, press "Check again".`) });
         setName('');
       }
     });
@@ -164,7 +169,7 @@ export const CompanyChooser: React.FC<{ onDone?: () => void; onCancel?: () => vo
       if (r.status === 'approved' && r.tenantId && m?.tenants.some((t) => t.tenantId === r.tenantId)) {
         switchTenant(r.tenantId);
         onDone?.();
-      } else setMsg({ type: 'ok', text: 'Đã gửi yêu cầu tạo công ty. Quản trị nền tảng duyệt xong là bạn vào được.' });
+      } else setMsg({ type: 'ok', text: t('Đã gửi yêu cầu tạo công ty. Quản trị nền tảng duyệt xong là bạn vào được.', 'Company request sent. You can enter once a platform admin approves it.') });
     });
 
   const pendingJoins = me.joinRequests.filter((r) => r.status === 'pending');
@@ -176,18 +181,18 @@ export const CompanyChooser: React.FC<{ onDone?: () => void; onCancel?: () => vo
       <div className={`${card} space-y-4`}>
         <div className="flex items-start gap-3">
           <div className="flex-1">
-            <h1 className="text-lg font-bold text-slate-900">{me.tenants.length ? 'Thêm công ty' : 'Bạn làm ở công ty nào?'}</h1>
-            <p className="text-xs text-slate-500">Đăng nhập: {me.user.email}</p>
+            <h1 className="text-lg font-bold text-slate-900">{me.tenants.length ? t('Thêm công ty', 'Add a company') : t('Bạn làm ở công ty nào?', 'Which company do you work at?')}</h1>
+            <p className="text-xs text-slate-500">{t('Đăng nhập', 'Signed in')}: {me.user.email}</p>
           </div>
           {onCancel ? (
-            <button className="text-slate-400 hover:text-slate-700" onClick={onCancel} aria-label="Đóng"><X className="w-5 h-5" /></button>
+            <button className="text-slate-400 hover:text-slate-700" onClick={onCancel} aria-label={t('Đóng', 'Close')}><X className="w-5 h-5" /></button>
           ) : (
-            <button className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1" onClick={logout}><LogOut className="w-3.5 h-3.5" /> Đăng xuất</button>
+            <button className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1" onClick={logout}><LogOut className="w-3.5 h-3.5" /> {t('Đăng xuất', 'Sign out')}</button>
           )}
         </div>
 
         <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm font-semibold">
-          {([['join', 'Vào công ty có sẵn', Building2], ['create', 'Tạo công ty mới', Plus]] as const).map(([k, label, Icon]) => (
+          {([['join', t('Vào công ty có sẵn', 'Join an existing company'), Building2], ['create', t('Tạo công ty mới', 'Create a new company'), Plus]] as const).map(([k, label, Icon]) => (
             <button key={k} onClick={() => (setMode(k), setMsg(null))} className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 ${mode === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>
               <Icon className="w-4 h-4" /> {label}
             </button>
@@ -197,34 +202,34 @@ export const CompanyChooser: React.FC<{ onDone?: () => void; onCancel?: () => vo
         {mode === 'join' ? (
           <div className="space-y-3">
             <label className="block space-y-1">
-              <span className="text-xs font-semibold text-slate-700">Tên công ty</span>
-              <input className={input} value={name} onChange={(e) => setName(e.target.value)} placeholder="vd: SAKOS" autoFocus />
+              <span className="text-xs font-semibold text-slate-700">{t('Tên công ty', 'Company name')}</span>
+              <input className={input} value={name} onChange={(e) => setName(e.target.value)} placeholder={t('vd: SAKOS', 'e.g. SAKOS')} autoFocus />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-semibold text-slate-700 inline-flex items-center gap-1"><KeyRound className="w-3.5 h-3.5" /> Mã mời <span className="font-normal text-slate-400">(nếu có)</span></span>
-              <input className={`${input} font-mono uppercase`} value={code} onChange={(e) => setCode(e.target.value)} placeholder="vd: SAKOS-7K2P-QM4X" />
+              <span className="text-xs font-semibold text-slate-700 inline-flex items-center gap-1"><KeyRound className="w-3.5 h-3.5" /> {t('Mã mời', 'Invite code')} <span className="font-normal text-slate-400">{t('(nếu có)', '(if you have one)')}</span></span>
+              <input className={`${input} font-mono uppercase`} value={code} onChange={(e) => setCode(e.target.value)} placeholder={t('vd: SAKOS-7K2P-QM4X', 'e.g. SAKOS-7K2P-QM4X')} />
             </label>
             <p className="text-[11px] text-slate-500 leading-relaxed">
-              <b>Có mã mời</b> (chủ công ty gửi): vào xem được ngay. <b>Không có mã</b>: hệ thống gửi yêu cầu, chủ công ty duyệt thì bạn mới xem được dữ liệu.
+              {lang === 'en' ? <><b>With an invite code</b> (sent by the company owner): you get in right away. <b>Without a code</b>: a request is sent and you can see the data once the owner approves it.</> : <><b>Có mã mời</b> (chủ công ty gửi): vào xem được ngay. <b>Không có mã</b>: hệ thống gửi yêu cầu, chủ công ty duyệt thì bạn mới xem được dữ liệu.</>}
             </p>
             <button className={`${primary} w-full`} disabled={busy || name.trim().length < 2} onClick={join}>
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : code.trim() ? <LogIn className="w-4 h-4" /> : <Send className="w-4 h-4" />}
-              {code.trim() ? 'Vào công ty' : 'Gửi yêu cầu tham gia'}
+              {code.trim() ? t('Vào công ty', 'Join company') : t('Gửi yêu cầu tham gia', 'Request to join')}
             </button>
           </div>
         ) : (
           <div className="space-y-3">
             <label className="block space-y-1">
-              <span className="text-xs font-semibold text-slate-700">Tên công ty mới</span>
-              <input className={input} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="vd: Công ty TNHH ABC" />
+              <span className="text-xs font-semibold text-slate-700">{t('Tên công ty mới', 'New company name')}</span>
+              <input className={input} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t('vd: Công ty TNHH ABC', 'e.g. ABC Co., Ltd')} />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-semibold text-slate-700">Ghi chú cho quản trị <span className="font-normal text-slate-400">(không bắt buộc)</span></span>
-              <input className={input} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ngành hàng, website…" />
+              <span className="text-xs font-semibold text-slate-700">{t('Ghi chú cho quản trị', 'Note for the admin')} <span className="font-normal text-slate-400">{t('(không bắt buộc)', '(optional)')}</span></span>
+              <input className={input} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('Ngành hàng, website…', 'Industry, website…')} />
             </label>
-            <p className="text-[11px] text-slate-500">Bạn sẽ là chủ công ty. {me.isPlatformAdmin ? 'Bạn là quản trị nền tảng nên công ty được tạo ngay.' : 'Quản trị nền tảng duyệt trước khi dùng.'}</p>
+            <p className="text-[11px] text-slate-500">{t('Bạn sẽ là chủ công ty.', 'You will be the company owner.')} {me.isPlatformAdmin ? t('Bạn là quản trị nền tảng nên công ty được tạo ngay.', 'You are a platform admin, so the company is created right away.') : t('Quản trị nền tảng duyệt trước khi dùng.', 'A platform admin approves it before use.')}</p>
             <button className={`${primary} w-full`} disabled={busy || newName.trim().length < 2 || Boolean(pendingCreate)} onClick={create}>
-              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} {me.isPlatformAdmin ? 'Tạo công ty' : 'Gửi yêu cầu tạo công ty'}
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} {me.isPlatformAdmin ? t('Tạo công ty', 'Create company') : t('Gửi yêu cầu tạo công ty', 'Request company creation')}
             </button>
           </div>
         )}
@@ -235,22 +240,22 @@ export const CompanyChooser: React.FC<{ onDone?: () => void; onCancel?: () => vo
       {(pendingJoins.length > 0 || pendingCreate || lastRejected) && (
         <div className={`${card} space-y-2`}>
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Yêu cầu của bạn</h2>
-            <button className="text-xs text-rose-600 hover:underline" onClick={() => run(async () => { const m = await reloadMe(); const t = m?.tenants[0]; if (t && !me.tenants.length) { switchTenant(t.tenantId); onDone?.(); } })}>Kiểm tra lại</button>
+            <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{t('Yêu cầu của bạn', 'Your requests')}</h2>
+            <button className="text-xs text-rose-600 hover:underline" onClick={() => run(async () => { const m = await reloadMe(); const t = m?.tenants[0]; if (t && !me.tenants.length) { switchTenant(t.tenantId); onDone?.(); } })}>{t('Kiểm tra lại', 'Check again')}</button>
           </div>
           {pendingJoins.map((r) => (
             <div key={r.id} className="flex items-center gap-2 text-xs">
-              <span className="flex-1">Vào <b>{r.tenantName}</b> · đang chờ chủ công ty duyệt</span>
-              <button className="text-slate-500 underline" onClick={() => run(async () => { await workspaceApi.cancelJoin(r.id); await reloadMe(); })}>Hủy</button>
+              <span className="flex-1">{t('Vào', 'Join')} <b>{r.tenantName}</b> · {t('đang chờ chủ công ty duyệt', 'waiting for the owner to approve')}</span>
+              <button className="text-slate-500 underline" onClick={() => run(async () => { await workspaceApi.cancelJoin(r.id); await reloadMe(); })}>{t('Hủy', 'Cancel')}</button>
             </div>
           ))}
           {pendingCreate && (
             <div className="flex items-center gap-2 text-xs">
-              <span className="flex-1">Tạo <b>{pendingCreate.companyName}</b> · đang chờ quản trị nền tảng duyệt</span>
-              <button className="text-slate-500 underline" onClick={() => run(async () => { await workspaceApi.cancelCompanyRequest(pendingCreate.id); await reloadMe(); })}>Hủy</button>
+              <span className="flex-1">{t('Tạo', 'Create')} <b>{pendingCreate.companyName}</b> · {t('đang chờ quản trị nền tảng duyệt', 'waiting for a platform admin to approve')}</span>
+              <button className="text-slate-500 underline" onClick={() => run(async () => { await workspaceApi.cancelCompanyRequest(pendingCreate.id); await reloadMe(); })}>{t('Hủy', 'Cancel')}</button>
             </div>
           )}
-          {lastRejected && <p className="text-xs text-rose-700">Một yêu cầu bị từ chối{lastRejected.reason ? `: ${lastRejected.reason}` : '.'}</p>}
+          {lastRejected && <p className="text-xs text-rose-700">{t('Một yêu cầu bị từ chối', 'A request was declined')}{lastRejected.reason ? `: ${lastRejected.reason}` : '.'}</p>}
         </div>
       )}
     </Shell>

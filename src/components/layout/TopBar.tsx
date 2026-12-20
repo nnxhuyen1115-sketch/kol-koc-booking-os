@@ -24,6 +24,7 @@ import { Company, NavigationRoute, AccessRequest, UserRole, AccountStatus, UserA
 import { useAuth } from '../../context/AuthContext';
 import { ApprovalModal } from '../auth/ApprovalModal';
 import { ProductBadge } from '../common/ProductBadge';
+import { LanguageSwitch, tt } from '../../i18n';
 
 const renderRoleBadge = (role: UserRole | null | undefined, isOwner?: boolean) => {
   const effectiveRole = isOwner ? 'OWNER' : role;
@@ -139,7 +140,7 @@ const searchGroupLabels: Record<SearchResult['type'], string> = {
   creator: 'Creators',
   campaign: 'Campaigns',
   product: 'Products',
-  booking: 'Booking / Vận đơn'
+  booking: tt('Booking / Vận đơn', 'Booking / Shipping')
 };
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -185,11 +186,11 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   const formatNotificationTime = (createdAt: number) => {
     const seconds = Math.max(0, Math.floor((Date.now() - createdAt) / 1000));
-    if (seconds < 60) return 'Vừa xong';
+    if (seconds < 60) return tt('Vừa xong', 'Just now');
     const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) return `${minutes} phút trước`;
+    if (minutes < 60) return tt(`${minutes} phút trước`, `${minutes} min ago`);
     const hours = Math.floor(minutes / 60);
-    return `${hours} giờ trước`;
+    return tt(`${hours} giờ trước`, `${hours} hr ago`);
   };
 
   const handleHelp = () => {
@@ -308,7 +309,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   ) => {
     approveAccessRequest(requestId, role, permissions, note);
     if (onShowToast) {
-      onShowToast('Đã phê duyệt thành công!', `Tài khoản đã được cấp vai trò ${role}.`, 'success');
+      onShowToast(tt('Đã phê duyệt thành công!', 'Approved successfully!'), tt(`Tài khoản đã được cấp vai trò ${role}.`, `The account was given the ${role} role.`), 'success');
     }
   };
 
@@ -317,7 +318,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       {/* Left: Workspace Switcher */}
       <div className="flex items-center gap-2 sm:gap-3">
         {onOpenMenu && (
-          <button type="button" aria-label="Mở menu" onClick={onOpenMenu} className="lg:hidden rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50">
+          <button type="button" aria-label={tt('Mở menu', 'Open menu')} onClick={onOpenMenu} className="lg:hidden rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50">
             <Menu className="w-5 h-5" />
           </button>
         )}
@@ -345,7 +346,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           {isCompanyDropdownOpen && (
             <div className="absolute left-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-rose-100/80 py-2 z-40 animate-in fade-in-50">
               <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                Công ty của bạn
+                {tt('Công ty của bạn', 'Your companies')}
               </div>
               <div className="divide-y divide-slate-100">
                 {companies.map((company) => (
@@ -385,7 +386,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   className="w-full px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50/60 rounded-xl flex items-center gap-2 transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Vào hoặc tạo công ty khác</span>
+                  <span>{tt('Vào hoặc tạo công ty khác', 'Join or create another company')}</span>
                 </button>
               </div>
             </div>
@@ -422,7 +423,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 openSearchResult(searchResults[activeResultIndex]);
               }
             }}
-            placeholder="Tìm creator, chiến dịch, sản phẩm hoặc mã vận đơn..."
+            placeholder={tt('Tìm creator, chiến dịch, sản phẩm hoặc mã vận đơn...', 'Search creators, campaigns, products or tracking numbers...')}
             role="combobox"
             aria-expanded={showSuggestions}
             aria-controls="global-search-suggestions"
@@ -444,9 +445,9 @@ export const TopBar: React.FC<TopBarProps> = ({
           {showSuggestions && (
             <div id="global-search-suggestions" role="listbox" className="absolute z-40 mt-2 w-full overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
               {activeSearchQuery !== debouncedSearchQuery ? (
-                <div className="px-3 py-3 text-xs text-slate-500">Đang tìm...</div>
+                <div className="px-3 py-3 text-xs text-slate-500">{tt('Đang tìm...', 'Searching...')}</div>
               ) : searchResults.length === 0 ? (
-                <div className="px-3 py-3 text-xs text-slate-500">Không tìm thấy kết quả</div>
+                <div className="px-3 py-3 text-xs text-slate-500">{tt('Không tìm thấy kết quả', 'No results found')}</div>
               ) : (
                 (['creator', 'campaign', 'product', 'booking'] as Array<SearchResult['type']>).map((type) => {
                   const group = searchResults.filter((result) => result.type === type);
@@ -493,7 +494,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             id="notifications-button"
             onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
             className="relative p-2 rounded-xl text-slate-500 hover:text-rose-700 hover:bg-rose-50/50 transition-colors"
-            title="Thông báo hệ thống"
+            title={tt('Thông báo hệ thống', 'System notifications')}
           >
             <Bell className="w-4 h-4" />
             {pendingRequestsCount + systemNotifications.length > 0 ? (
@@ -509,10 +510,10 @@ export const TopBar: React.FC<TopBarProps> = ({
             <div className="absolute right-0 mt-2 w-88 bg-white rounded-2xl shadow-xl border border-rose-100/80 py-2 z-40 animate-in fade-in-50">
               <div className="px-4 py-2 border-b border-rose-100/60 flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-slate-900">Thông báo hệ thống</span>
+                  <span className="text-xs font-bold text-slate-900">{tt('Thông báo hệ thống', 'System notifications')}</span>
                   {pendingRequestsCount > 0 && (
                     <span className="px-1.5 py-0.2 bg-amber-100 text-amber-800 rounded-full text-[10px] font-bold">
-                      {pendingRequestsCount} chờ duyệt
+                      {pendingRequestsCount} {tt('chờ duyệt', 'pending')}
                     </span>
                   )}
                 </div>
@@ -523,7 +524,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   }}
                   className="text-[11px] text-rose-600 cursor-pointer hover:underline"
                 >
-                  Quản lý quyền
+                  {tt('Quản lý quyền', 'Manage access')}
                 </span>
               </div>
 
@@ -537,11 +538,11 @@ export const TopBar: React.FC<TopBarProps> = ({
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-bold text-slate-900 leading-snug">
-                          <strong>{req.userName}</strong> đang yêu cầu quyền truy cập {req.workspaceName}.
+                          <strong>{req.userName}</strong> {tt('đang yêu cầu quyền truy cập', 'is requesting access')} {req.workspaceName}.
                         </p>
                         <div className="text-[10px] text-slate-500 font-mono mt-0.5">{req.email}</div>
                         <div className="text-[10px] text-amber-700 font-medium mt-0.5">
-                          Thời gian: {req.requestedAt}
+                          {tt('Thời gian:', 'Time:')} {req.requestedAt}
                         </div>
                       </div>
                     </div>
@@ -554,7 +555,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                         }}
                         className="px-2.5 py-1 text-[11px] font-semibold text-slate-600 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 shadow-2xs"
                       >
-                        Xem yêu cầu
+                        {tt('Xem yêu cầu', 'View request')}
                       </button>
                       <button
                         onClick={() => {
@@ -564,7 +565,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                         className="px-3 py-1 text-[11px] font-bold text-white bg-rose-500 hover:bg-rose-600 rounded-lg shadow-2xs flex items-center gap-1"
                       >
                         <Check className="w-3 h-3" />
-                        <span>Duyệt nhanh</span>
+                        <span>{tt('Duyệt nhanh', 'Quick approve')}</span>
                       </button>
                     </div>
                   </div>
@@ -583,19 +584,21 @@ export const TopBar: React.FC<TopBarProps> = ({
                   </div>
                 ))}
                 {systemNotifications.length === 0 && pendingRequests.length === 0 && (
-                  <div className="p-5 text-center text-xs text-slate-400">Chưa có thông báo mới</div>
+                  <div className="p-5 text-center text-xs text-slate-400">{tt('Chưa có thông báo mới', 'No new notifications')}</div>
                 )}
               </div>
             </div>
           )}
         </div>
 
+        <LanguageSwitch />
+
         {/* Help */}
         <button
           id="help-button"
           onClick={handleHelp}
           className="p-2 rounded-xl text-slate-500 hover:text-rose-700 hover:bg-rose-50/50 transition-colors"
-          title="Hướng dẫn & Trợ giúp"
+          title={tt('Hướng dẫn & Trợ giúp', 'Guides & Help')}
         >
           <HelpCircle className="w-4 h-4" />
         </button>
@@ -609,7 +612,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             id="user-menu-button"
             onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
             className="flex items-center gap-2.5 pl-1.5 py-1 pr-2 rounded-xl hover:bg-rose-50/50 transition-colors focus:outline-none"
-            title="Tài khoản & Phân quyền"
+            title={tt('Tài khoản & Phân quyền', 'Account & Permissions')}
           >
             <div
               className={`w-7 h-7 rounded-full text-white font-bold flex items-center justify-center text-[11px] ring-2 shadow-2xs ${
@@ -681,7 +684,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   className="w-full px-3 py-2 text-left flex items-center gap-2.5 text-slate-700 hover:bg-slate-50 hover:text-slate-900 rounded-lg transition-colors font-medium"
                 >
                   <User className="w-4 h-4 text-slate-400" />
-                  <span>Thành viên & Phân quyền</span>
+                  <span>{tt('Thành viên & Phân quyền', 'Members & Permissions')}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -691,7 +694,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   className="w-full px-3 py-2 text-left flex items-center gap-2.5 text-slate-700 hover:bg-slate-50 hover:text-slate-900 rounded-lg transition-colors font-medium"
                 >
                   <SettingsIcon className="w-4 h-4 text-slate-400" />
-                  <span>Cài đặt Workspace</span>
+                  <span>{tt('Cài đặt Workspace', 'Workspace settings')}</span>
                 </button>
               </div>
 
@@ -702,13 +705,13 @@ export const TopBar: React.FC<TopBarProps> = ({
                     setIsUserMenuOpen(false);
                     logout();
                     if (onShowToast) {
-                      onShowToast('Đã đăng xuất', '', 'info');
+                      onShowToast(tt('Đã đăng xuất', 'Signed out'), '', 'info');
                     }
                   }}
                   className="w-full px-3 py-2 text-left flex items-center gap-2.5 text-rose-600 hover:bg-rose-50/70 rounded-lg transition-colors text-xs font-semibold"
                 >
                   <LogOut className="w-4 h-4 text-rose-500" />
-                  <span>Đăng xuất</span>
+                  <span>{tt('Đăng xuất', 'Sign out')}</span>
                 </button>
               </div>
             </div>

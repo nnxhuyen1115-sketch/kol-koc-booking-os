@@ -12,6 +12,7 @@ import { StartScreen } from '../components/campaignAgent/StartScreen';
 import type { Progress } from '../services/bookingStart';
 import type { Product } from '../types';
 import type { Notification } from '../framework/storage/channelStore';
+import { locale, tt } from '../i18n';
 
 import { AdminPanel, Onboarding } from '../components/campaignAgent/AdminSection';
 import { ChannelsPanel } from '../components/campaignAgent/ChannelsPanel';
@@ -61,16 +62,16 @@ export const CampaignAgentPage: React.FC<Props> = ({ products, onAddProduct, onS
           setMe(m);
           setTenantId((cur) => (m.tenants.some((t) => t.tenantId === cur) ? cur : m.tenants[0]?.tenantId ?? null));
         })
-        .catch((e) => (e instanceof HttpError && e.status === 401 ? setMe('anon') : toast.current('Không tải được tài khoản', e.message, 'error'))),
+        .catch((e) => (e instanceof HttpError && e.status === 401 ? setMe('anon') : toast.current(tt('Không tải được tài khoản', 'Could not load the account'), e.message, 'error'))),
     []
   );
   useEffect(() => {
     reloadMe();
     const q = new URLSearchParams(window.location.search);
-    if (q.get('admin') === '1') toast.current('Bạn là quản trị nền tảng', 'Tạo công ty của bạn hoặc duyệt công ty đăng ký ở Nâng cao → Quản trị nền tảng.', 'success');
-    if (q.get('login') === 'expired') toast.current('Phiên đăng nhập Google đã hết hạn', 'Server vừa khởi động lại hoặc link đã dùng. Bấm "Đăng nhập Google" lần nữa.', 'warning');
-    if (q.get('connected') === '1') toast.current('Đã kết nối kênh', q.get('channel') ?? '', 'success');
-    if (q.get('connected') === '0') toast.current('Chưa kết nối được kênh', q.get('channel') ?? '', 'warning');
+    if (q.get('admin') === '1') toast.current(tt('Bạn là quản trị nền tảng', 'You are a platform admin'), tt('Tạo công ty của bạn hoặc duyệt công ty đăng ký ở Nâng cao → Quản trị nền tảng.', 'Create your company or approve new company requests under Advanced → Platform admin.'), 'success');
+    if (q.get('login') === 'expired') toast.current(tt('Phiên đăng nhập Google đã hết hạn', 'Google sign-in expired'), tt('Server vừa khởi động lại hoặc link đã dùng. Bấm "Đăng nhập Google" lần nữa.', 'The server restarted or the link was already used. Click "Sign in with Google" again.'), 'warning');
+    if (q.get('connected') === '1') toast.current(tt('Đã kết nối kênh', 'Channel connected'), q.get('channel') ?? '', 'success');
+    if (q.get('connected') === '0') toast.current(tt('Chưa kết nối được kênh', 'Could not connect the channel'), q.get('channel') ?? '', 'warning');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
@@ -99,7 +100,7 @@ export const CampaignAgentPage: React.FC<Props> = ({ products, onAddProduct, onS
 
   useEffect(() => {
     setSelectedId(null);
-    loadLists().catch((e) => toast.current('Không tải được dữ liệu', e.message, 'error'));
+    loadLists().catch((e) => toast.current(tt('Không tải được dữ liệu', 'Could not load data'), e.message, 'error'));
   }, [loadLists]);
   // Thông báo mới (KOC trả lời, kênh dừng…): hỏi lại mỗi 30 giây, bật toast cho phản hồi mới.
   const seenNotes = useRef<Set<number> | null>(null);
@@ -115,7 +116,7 @@ export const CampaignAgentPage: React.FC<Props> = ({ products, onAddProduct, onS
           fresh.forEach((n) => seen.add(n.id));
           setNotifications(list);
           if (first) return;
-          for (const n of fresh.filter((x) => x.kind === 'booking.reply')) toast.current('KOC vừa trả lời', n.message, 'success');
+          for (const n of fresh.filter((x) => x.kind === 'booking.reply')) toast.current(tt('KOC vừa trả lời', 'A creator just replied'), n.message, 'success');
           if (fresh.some((x) => x.campaignId)) loadDetail().catch(() => undefined);
         })
         .catch(() => undefined);
@@ -136,7 +137,7 @@ export const CampaignAgentPage: React.FC<Props> = ({ products, onAddProduct, onS
       return r;
     } catch (e) {
       const err = e as HttpError;
-      toast.current('Agent báo lỗi', err.message, 'error');
+      toast.current(tt('Agent báo lỗi', 'Agent error'), err.message, 'error');
       if (err.errors) throw err;
       return undefined;
     } finally {
@@ -146,7 +147,7 @@ export const CampaignAgentPage: React.FC<Props> = ({ products, onAddProduct, onS
   };
   /** Từ gợi ý → tạo campaign ở bước Đề xuất rồi mở ngay để duyệt, trả lời brief, chọn KOC. */
   const createFromSuggestion = (eventKey: string) =>
-    run('create', () => post<Campaign>(`${T}/campaigns`, { eventKey }), 'Đã tạo đề xuất campaign').then((c) => c && setSelectedId(c.id));
+    run('create', () => post<Campaign>(`${T}/campaigns`, { eventKey }), tt('Đã tạo đề xuất campaign', 'Campaign suggestion created')).then((c) => c && setSelectedId(c.id));
 
   /** Tạo campaign từ hướng đã chọn; approver thì duyệt luôn (Checkpoint 1), người khác gửi chờ duyệt. */
   const chooseDirection = (d: DirectionSuggestion, edits: { targetConfirmed: number; budgetPerKolVnd: number }, approve: boolean) => {
@@ -156,7 +157,7 @@ export const CampaignAgentPage: React.FC<Props> = ({ products, onAddProduct, onS
       const c = await post<Campaign>(`${T}/campaigns/from-direction`, { month, directionId: d.id, product: { id: product.id, name: product.name, category: product.category, price: product.price }, ...edits });
       if (approve) await post(`${T}/campaigns/${c.id}/approve`);
       return c;
-    }, approve ? 'Đã duyệt hướng booking' : 'Đã gửi người duyệt').then((c) => { if (c) { setSuggestFor(null); setSelectedId(c.id); } });
+    }, approve ? tt('Đã duyệt hướng booking', 'Booking direction approved') : tt('Đã gửi người duyệt', 'Sent to an approver')).then((c) => { if (c) { setSuggestFor(null); setSelectedId(c.id); } });
   };
 
   if (me === null) return <div className="p-8 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-slate-400" /></div>;
@@ -165,15 +166,15 @@ export const CampaignAgentPage: React.FC<Props> = ({ products, onAddProduct, onS
       <div className={`${card} max-w-md mx-auto mt-10 text-center space-y-3`}>
         <Bot className="w-8 h-8 mx-auto text-rose-500" />
         <h1 className="text-lg font-bold text-slate-900">Campaign Agent</h1>
-        <p className="text-sm text-slate-500">Đăng nhập bằng tài khoản Google đã được công ty mời để dùng agent.</p>
-        <a className={primary} href="/api/fw/auth/login"><LogIn className="w-4 h-4" /> Đăng nhập Google</a>
+        <p className="text-sm text-slate-500">{tt('Đăng nhập bằng tài khoản Google đã được công ty mời để dùng agent.', 'Sign in with the Google account your company invited to use the agent.')}</p>
+        <a className={primary} href="/api/fw/auth/login"><LogIn className="w-4 h-4" /> {tt('Đăng nhập Google', 'Sign in with Google')}</a>
       </div>
     );
   const logout = () => post('/api/fw/auth/logout').then(() => setMe('anon'));
   if (!tenant || creating)
     return (
       <div className="space-y-4 max-w-3xl mx-auto mt-6">
-        {tenant && <button className={secondary} onClick={() => setCreating(false)}>← Quay lại {tenant.name}</button>}
+        {tenant && <button className={secondary} onClick={() => setCreating(false)}>{tt('← Quay lại', '← Back to')} {tenant.name}</button>}
         <Onboarding me={me} reload={async () => { await reloadMe(); }} onLogout={logout} toast={notify} onCreated={(id) => { setTenantId(id); setCreating(false); setTab('company'); }} />
         {me.isPlatformAdmin && <AdminPanel toast={notify} onChanged={reloadMe} />}
       </div>
@@ -185,8 +186,8 @@ export const CampaignAgentPage: React.FC<Props> = ({ products, onAddProduct, onS
     <div className="space-y-5">
       {tab !== 'campaign' && (
         <div className="flex items-center gap-3">
-          <button className="text-xs font-semibold text-slate-500 hover:text-slate-800" onClick={() => setTab('campaign')}>← Quay lại Booking AI</button>
-          <h1 className="text-lg font-extrabold tracking-tight text-slate-900">{tab === 'company' ? 'Cài đặt công ty cho Booking AI' : 'Quản trị nền tảng'}</h1>
+          <button className="text-xs font-semibold text-slate-500 hover:text-slate-800" onClick={() => setTab('campaign')}>{tt('← Quay lại Booking AI', '← Back to Booking AI')}</button>
+          <h1 className="text-lg font-extrabold tracking-tight text-slate-900">{tab === 'company' ? tt('Cài đặt công ty cho Booking AI', 'Company settings for Booking AI') : tt('Quản trị nền tảng', 'Platform admin')}</h1>
         </div>
       )}
       {tab === 'company' && <CompanyPanel key={T} T={T} isOwner={isOwner} canWrite={canWrite} toast={notify} />}
@@ -196,9 +197,9 @@ export const CampaignAgentPage: React.FC<Props> = ({ products, onAddProduct, onS
       {openNotes.length > 0 && (
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <h2 className={label}>Thông báo ({openNotes.length})</h2>
+            <h2 className={label}>{tt('Thông báo', 'Notifications')} ({openNotes.length})</h2>
             {canWrite && openNotes.some((n) => n.level === 'info') && (
-              <button className="text-[11px] text-slate-500 hover:text-slate-800 underline" onClick={() => run('note', () => Promise.all(openNotes.filter((n) => n.level === 'info').map((n) => post(`${T}/notifications/${n.id}/resolve`))))}>Đã xem tất cả phản hồi</button>
+              <button className="text-[11px] text-slate-500 hover:text-slate-800 underline" onClick={() => run('note', () => Promise.all(openNotes.filter((n) => n.level === 'info').map((n) => post(`${T}/notifications/${n.id}/resolve`))))}>{tt('Đã xem tất cả phản hồi', 'Mark all replies as seen')}</button>
             )}
           </div>
           {(showAllNotes ? openNotes : openNotes.slice(0, 3)).map((n) => (
@@ -206,23 +207,23 @@ export const CampaignAgentPage: React.FC<Props> = ({ products, onAddProduct, onS
               {n.kind === 'booking.reply' ? <MessageCircle className="w-4 h-4 shrink-0 mt-0.5" /> : <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />}
               <span className="flex-1 min-w-0">
                 {n.message}
-                <span className="block text-[10px] opacity-60 mt-0.5">{new Date(n.createdAt).toLocaleString('vi-VN')}</span>
+                <span className="block text-[10px] opacity-60 mt-0.5">{new Date(n.createdAt).toLocaleString(locale())}</span>
               </span>
               <span className="flex shrink-0 gap-3 w-full sm:w-auto justify-end">
-                {n.campaignId && n.campaignId !== selectedId && <button className="font-semibold underline" onClick={() => setSelectedId(n.campaignId)}>Xem</button>}
-                {canWrite && <button className="underline opacity-70 hover:opacity-100" onClick={() => run('note', () => post(`${T}/notifications/${n.id}/resolve`))}>{n.level === 'info' ? 'Đã xem' : 'Đã xử lý'}</button>}
+                {n.campaignId && n.campaignId !== selectedId && <button className="font-semibold underline" onClick={() => setSelectedId(n.campaignId)}>{tt('Xem', 'View')}</button>}
+                {canWrite && <button className="underline opacity-70 hover:opacity-100" onClick={() => run('note', () => post(`${T}/notifications/${n.id}/resolve`))}>{n.level === 'info' ? tt('Đã xem', 'Seen') : tt('Đã xử lý', 'Handled')}</button>}
               </span>
             </div>
           ))}
           {openNotes.length > 3 && (
-            <button className="text-[11px] text-slate-500 hover:text-slate-800" onClick={() => setShowAllNotes((v) => !v)}>{showAllNotes ? 'Thu gọn' : `Xem thêm ${openNotes.length - 3} thông báo`}</button>
+            <button className="text-[11px] text-slate-500 hover:text-slate-800" onClick={() => setShowAllNotes((v) => !v)}>{showAllNotes ? tt('Thu gọn', 'Show less') : tt(`Xem thêm ${openNotes.length - 3} thông báo`, `Show ${openNotes.length - 3} more`)}</button>
           )}
         </section>
       )}
 
       {detail ? (
         <div className="space-y-4">
-          <button className="text-xs font-semibold text-slate-500 hover:text-slate-800" onClick={() => setSelectedId(null)}>← Tất cả campaign</button>
+          <button className="text-xs font-semibold text-slate-500 hover:text-slate-800" onClick={() => setSelectedId(null)}>{tt('← Tất cả campaign', '← All campaigns')}</button>
           <CampaignView key={detail.campaign.id} T={T} detail={detail} isApprover={isApprover} canWrite={canWrite} busy={busy} run={run} />
         </div>
       ) : suggestFor ? (
@@ -252,8 +253,8 @@ export const CampaignAgentPage: React.FC<Props> = ({ products, onAddProduct, onS
           advanced={
             <>
               <div className="flex flex-wrap gap-2">
-                <button className={secondary} onClick={() => setTab('company')}><Building2 className="w-3.5 h-3.5" /> Nguồn research & danh sách KOC của công ty</button>
-                {me.isPlatformAdmin && <button className={secondary} onClick={() => setTab('admin')}><Shield className="w-3.5 h-3.5" /> Quản trị nền tảng</button>}
+                <button className={secondary} onClick={() => setTab('company')}><Building2 className="w-3.5 h-3.5" /> {tt('Nguồn research & danh sách KOC của công ty', 'Research sources & company creator list')}</button>
+                {me.isPlatformAdmin && <button className={secondary} onClick={() => setTab('admin')}><Shield className="w-3.5 h-3.5" /> {tt('Quản trị nền tảng', 'Platform admin')}</button>}
               </div>
               <ChannelsPanel T={T} channels={channels} isOwner={isOwner} busy={busy} run={run} />
               <CampaignCalendar T={T} suggestions={suggestions} canWrite={canWrite} isOwner={isOwner} busy={!!busy} onCreate={createFromSuggestion} onCalendarSaved={() => loadLists().catch(() => undefined)} toast={notify} />

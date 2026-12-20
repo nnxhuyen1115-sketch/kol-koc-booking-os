@@ -1,5 +1,6 @@
 import type { Campaign } from '../framework/core/campaign/model';
 import type { SuggestionView } from './campaignCalendar';
+import { tt } from '../i18n';
 
 /** Logic thuần cho màn chính "chọn tháng + sản phẩm" (không gọi mạng, test được). */
 
@@ -18,7 +19,7 @@ export const monthOptions = (today: Date, calendar: SuggestionView[], months = 1
     const value = monthKey(d);
     return {
       value,
-      label: `Tháng ${d.getMonth() + 1}/${d.getFullYear()}`,
+      label: tt(`Tháng ${d.getMonth() + 1}/${d.getFullYear()}`, `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`),
       events: calendar.filter((s) => s.peakDate.startsWith(value)).sort((a, b) => a.peakDate.localeCompare(b.peakDate)).map((s) => s.name)
     };
   });
@@ -40,16 +41,16 @@ export const EMPTY_PROGRESS: Progress = { approved: 0, contacted: 0, replied: 0,
 export const waitingFor = (c: Pick<Campaign, 'status'>, p: Progress, who: { isApprover: boolean; canWrite: boolean }): string | null => {
   switch (c.status) {
     case 'SUGGESTED':
-      return who.isApprover ? 'Chờ bạn duyệt đề xuất' : 'Chờ người duyệt đề xuất';
+      return who.isApprover ? tt('Chờ bạn duyệt đề xuất', 'Waiting for your approval') : tt('Chờ người duyệt đề xuất', 'Waiting for an approver');
     case 'APPROVED':
     case 'BRIEFING':
-      return who.canWrite ? 'Cần trả lời vài câu brief' : 'Đang chờ brief';
+      return who.canWrite ? tt('Cần trả lời vài câu brief', 'A few brief questions need answers') : tt('Đang chờ brief', 'Waiting for the brief');
     case 'RESEARCHING':
-      return 'Đang tìm KOC';
+      return tt('Đang tìm KOC', 'Finding creators');
     case 'LIST_REVIEW':
-      return who.isApprover ? 'Chờ bạn duyệt danh sách KOC' : 'Chờ người duyệt danh sách';
+      return who.isApprover ? tt('Chờ bạn duyệt danh sách KOC', 'Waiting for your approval of the creator list') : tt('Chờ người duyệt danh sách', 'Waiting for an approver');
     case 'BOOKING':
-      return p.needsHuman > 0 ? `${p.needsHuman} phản hồi cần bạn xử lý` : null;
+      return p.needsHuman > 0 ? tt(`${p.needsHuman} phản hồi cần bạn xử lý`, `${p.needsHuman} replies need your attention`) : null;
     default:
       return null;
   }
