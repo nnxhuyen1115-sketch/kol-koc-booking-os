@@ -108,7 +108,11 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
       // Email trong PLATFORM_ADMIN_EMAILS tự thành quản trị nền tảng, chỉ khi đăng nhập Google (email đã được Google xác minh).
       const who = auth.resolveSession(token);
       const adminEmails = (process.env.PLATFORM_ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
-      if (who && adminEmails.includes(who.email.toLowerCase())) onboarding.grantAdmin(who.email);
+      if (who && adminEmails.includes(who.email.toLowerCase())) {
+        onboarding.grantAdmin(who.email);
+        // Quản trị nền tảng không cần chờ duyệt: các yêu cầu tạo công ty của chính mình được duyệt luôn.
+        for (const r of onboarding.mine(who.userId)) if (r.status === 'pending') onboarding.approve(who.userId, r.id);
+      }
       setSessionCookie(res, token, maxAgeSec, secure);
       res.redirect('/?view=campaign-agent');
     } catch (e) {
