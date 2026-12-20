@@ -7,6 +7,7 @@
  *   npx tsx scripts/framework-admin.ts suspend|activate <tenantId>
  *   npx tsx scripts/framework-admin.ts grant-admin|revoke-admin <email>   (quản trị nền tảng: duyệt công ty đăng ký)
  *   npx tsx scripts/framework-admin.ts admins
+ *   ADMIN_PASSWORD='...' npx tsx scripts/framework-admin.ts set-password <email>   (tạo/đặt lại mật khẩu đăng nhập; mật khẩu lấy từ biến môi trường, không để trong lịch sử lệnh)
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +15,7 @@ import { isRole } from '../src/framework/core/tenancy/roles';
 import { openFrameworkDb } from '../src/framework/storage/db';
 import { createPlatformStore, tenantScope } from '../src/framework/storage/tenantStore';
 import { createOnboardingStore } from '../src/framework/storage/onboardingStore';
+import { createFrameworkAuth } from '../server/framework/auth';
 
 const dbPath = process.env.FRAMEWORK_DB_PATH || path.join(process.cwd(), '.data', 'agent.db');
 fs.mkdirSync(path.dirname(dbPath), { recursive: true, mode: 0o700 });
@@ -27,6 +29,15 @@ const fail = (msg: string) => {
 };
 
 switch (cmd) {
+  case 'set-password': {
+    const [email] = args;
+    const password = process.env.ADMIN_PASSWORD ?? '';
+    if (!email || password.length < 8) fail('Cách dùng: ADMIN_PASSWORD="<từ 8 ký tự>" set-password <email>');
+    const user = platform.upsertUser(email, null);
+    createFrameworkAuth(db, {}).setPassword(user.userId, password);
+    console.log(`Đã đặt mật khẩu cho ${user.email}.`);
+    break;
+  }
   case 'create-tenant': {
     const [tenantId, name, companyId] = args;
     if (!tenantId || !name) fail('Cách dùng: create-tenant <tenantId> "<Tên>" [companyId]');

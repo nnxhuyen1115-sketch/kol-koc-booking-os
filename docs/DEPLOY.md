@@ -26,6 +26,14 @@ docker compose logs app | grep setup-admin   # mã quản trị nền tảng l�
 ```
 Mở `https://TEN-MIEN-CUA-BAN`, đăng nhập Google, rồi mở đường dẫn `/api/fw/setup-admin?token=...` in ở log để trở thành quản trị nền tảng (mã dùng một lần).
 
+## Vào được hệ thống khi chưa cài Google (hoặc quên mật khẩu)
+Chạy trong cửa sổ lệnh của server (Railway: tab dịch vụ → mở Shell; VPS: `docker compose exec app sh`):
+```bash
+ADMIN_PASSWORD='mat-khau-cua-ban' npx tsx scripts/framework-admin.ts set-password email@cua-ban.com
+npx tsx scripts/framework-admin.ts grant-admin email@cua-ban.com
+```
+Rồi đăng nhập bằng email + mật khẩu đó ở trang đăng nhập.
+
 ## Lưu ý quan trọng
 - **Zalo và TikTok không chạy trên máy chủ.** Hai kênh này điều khiển một cửa sổ Chrome đã đăng nhập, cần máy có màn hình. Trên server chỉ dùng được research, duyệt danh sách, theo dõi, Excel và **Gmail**. Muốn nhắn Zalo/TikTok, chạy bản trên máy cá nhân.
 - **Sao lưu** thư mục dữ liệu (volume `appdata`, nằm ở `/var/lib/docker/volumes/`) và hai khóa bí mật. Mất `FRAMEWORK_MASTER_KEY` thì không giải mã được khóa API đã lưu.
