@@ -16,6 +16,7 @@ import { locale, tt } from '../i18n';
 
 import { AdminPanel, Onboarding } from '../components/campaignAgent/AdminSection';
 import { ChannelsPanel } from '../components/campaignAgent/ChannelsPanel';
+import { ChannelSetup } from '../components/campaignAgent/ChannelSetup';
 import { CampaignView } from '../components/campaignAgent/CampaignView';
 import { CompanyPanel } from '../components/campaignAgent/CompanyPanel';
 import { Me, CampaignDetail, ChannelInfo, HttpError, call, get, post, primary, secondary, card, label, Toast, channelState } from '../components/campaignAgent/shared';
@@ -224,7 +225,7 @@ export const CampaignAgentPage: React.FC<Props> = ({ products, onAddProduct, onS
       {detail ? (
         <div className="space-y-4">
           <button className="text-xs font-semibold text-slate-500 hover:text-slate-800" onClick={() => setSelectedId(null)}>{tt('← Tất cả campaign', '← All campaigns')}</button>
-          <CampaignView key={detail.campaign.id} T={T} detail={detail} isApprover={isApprover} canWrite={canWrite} busy={busy} run={run} />
+          <CampaignView key={detail.campaign.id} T={T} detail={detail} isApprover={isApprover} canWrite={canWrite} busy={busy} run={run} channelSetup={<ChannelSetup T={T} channels={channels} isOwner={isOwner} busy={busy} run={run} required />} channelsReady={channels.some((ch) => channelState(ch).ready)} />
         </div>
       ) : suggestFor ? (
         <DirectionCards
@@ -247,7 +248,7 @@ export const CampaignAgentPage: React.FC<Props> = ({ products, onAddProduct, onS
           calendar={suggestions}
           canWrite={canWrite}
           isApprover={isApprover}
-          pausedChannels={channels.filter((ch) => channelState(ch).paused).map((ch) => ch.displayName.replace(/ \(trình duyệt\)$/, ''))}
+          channelSetup={<ChannelSetup T={T} channels={channels} isOwner={isOwner} busy={busy} run={run} />}
           onSuggest={(month, product) => setSuggestFor({ month, product })}
           onOpen={setSelectedId}
           advanced={

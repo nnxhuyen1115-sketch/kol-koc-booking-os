@@ -100,7 +100,7 @@ export interface InteractiveLogin {
    * - kênh trình duyệt: mở cửa sổ Chrome thật;
    * - kênh OAuth: trả authUrl để người dùng mở; state do server sinh và gắn với (tenant, kênh, tài khoản).
    */
-  start(ctx: PluginContext, account: ChannelAccount, opts?: { oauthState?: string }): Promise<{ instructions: string; authUrl?: string }>;
+  start(ctx: PluginContext, account: ChannelAccount, opts?: { oauthState?: string; loginHint?: string }): Promise<{ instructions: string; authUrl?: string }>;
   /** Kênh OAuth: nhận tham số callback (code…), đổi token và lưu qua ctx.sessions. */
   completeOAuth?(ctx: PluginContext, account: ChannelAccount, params: Record<string, string>): Promise<SessionStatus>;
   /** Kiểm tra đã đăng nhập xong chưa; xong thì lưu phiên mã hóa qua ctx.sessions. */

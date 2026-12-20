@@ -268,7 +268,9 @@ test('HTTP: kênh — chỉ owner đăng nhập/mở lại; mở lại khi phiê
     assert.deepEqual(list.map((x: { channel: string }) => x.channel), ['mock-chat']);
     assert.equal(list[0].installed, true);
     assert.equal((await (await s.call('viewer', 'GET', `${A}/channels/mock-chat/session`)).json()).state, 'ok');
-    assert.equal((await s.call('approver', 'POST', `${A}/channels/mock-chat/login/start`, {})).status, 403);
+    assert.equal((await s.call('approver', 'POST', `${A}/channels/mock-chat/login/start`, { accountId: 'main' })).status, 403, 'không quản lý được tài khoản chung/của người khác');
+    assert.equal((await s.call('approver', 'POST', `${A}/channels/mock-chat/login/start`, {})).status, 409, 'tài khoản của chính mình thì được thử (kênh giả lập không cần đăng nhập)');
+    assert.equal(list[0].mine.accountId.length > 3 && list[0].mine.hasSession === false, true, 'mỗi người có tài khoản kênh riêng');
     assert.equal((await s.call('owner', 'POST', `${A}/channels/mock-chat/login/start`, {})).status, 409, 'kênh giả lập không cần đăng nhập');
     assert.equal((await s.call('owner', 'POST', `${A}/channels/khong-co/resume`, {})).status, 409);
 
@@ -276,12 +278,12 @@ test('HTTP: kênh — chỉ owner đăng nhập/mở lại; mở lại khi phiê
     channelRepo(s.db, 'acme').pause('mock-chat', 'main', 'paused_session', 'Phiên hết hạn, hãy đăng nhập lại.');
     const chat = s.runtime.registry.get('channel', 'mock-chat') as unknown as { setSession(st: string, t?: string): void };
     chat.setSession('expired', 'acme');
-    assert.equal((await s.call('owner', 'POST', `${A}/channels/mock-chat/resume`, {})).status, 409);
+    assert.equal((await s.call('owner', 'POST', `${A}/channels/mock-chat/resume`, { accountId: 'main' })).status, 409);
     const notes = await (await s.call('viewer', 'GET', `${A}/notifications`)).json();
     assert.equal(notes.length, 1);
     assert.equal((await (await s.call('other', 'GET', '/api/fw/tenants/globex/notifications')).json()).length, 0);
     chat.setSession('ok', 'acme');
-    const resumed = await (await s.call('owner', 'POST', `${A}/channels/mock-chat/resume`, {})).json();
+    const resumed = await (await s.call('owner', 'POST', `${A}/channels/mock-chat/resume`, { accountId: 'main' })).json();
     assert.equal(resumed.status, 'active');
     assert.equal((await s.call('viewer', 'POST', `${A}/notifications/${notes[0].id}/resolve`, {})).status, 403);
     assert.equal((await s.call('approver', 'POST', `${A}/notifications/${notes[0].id}/resolve`, {})).status, 200);

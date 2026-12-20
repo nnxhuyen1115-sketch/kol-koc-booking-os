@@ -8,7 +8,7 @@ import { blockMessage, buildBoard } from '../../services/bookingBoard';
 import { tt } from '../../i18n';
 import { BookingStatus, STATUS_VI, fmtMoney, call, post, primary, secondary, card, label, Run, CHANNEL_VI } from './shared';
 
-export const BookingView: React.FC<{ U: string; isApprover: boolean; canWrite: boolean; busy: string | null; run: Run }> = ({ U, isApprover, canWrite, busy, run }) => {
+export const BookingView: React.FC<{ U: string; isApprover: boolean; canWrite: boolean; busy: string | null; run: Run; channelsReady?: boolean }> = ({ U, isApprover, canWrite, busy, run, channelsReady = true }) => {
   const [st, setSt] = useState<BookingStatus | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => { try { setSt(await call<BookingStatus>(`${U}/booking`)); setFailed(false); } catch { setFailed(true); } }, [U]);
@@ -110,7 +110,7 @@ export const BookingView: React.FC<{ U: string; isApprover: boolean; canWrite: b
           <div className="mt-3 space-y-2">
             <p className="text-slate-500">{b?.autoRun ? tt('Agent đang tự gửi theo lịch và giới hạn của từng kênh.', 'The agent is sending automatically within each channel\'s schedule and limits.') : tt('Tự gửi đang tắt; bấm "Chạy một lượt" để gửi thủ công.', 'Auto-send is off; click "Run one batch" to send manually.')}{(st.jobs.queued + st.jobs.running) > 0 && tt(` Đang xử lý ${st.jobs.queued + st.jobs.running} việc.`, ` Processing ${st.jobs.queued + st.jobs.running} job(s).`)}{st.jobs.failed > 0 && tt(` ${st.jobs.failed} việc lỗi.`, ` ${st.jobs.failed} job(s) failed.`)}</p>
             <div className="flex flex-wrap gap-2">
-              <button className={primary} disabled={!!busy} onClick={() => act('tick', () => post(`${U}/booking/tick`), tt('Đã xếp lượt gửi', 'Batch queued'))}><Play className="h-3.5 w-3.5" /> {tt('Chạy một lượt', 'Run one batch')}</button>
+              <button className={primary} disabled={!!busy || !channelsReady} title={channelsReady ? undefined : tt('Kết nối ít nhất một kênh (Zalo, TikTok hoặc Gmail) trước', 'Connect at least one channel (Zalo, TikTok or Gmail) first')} onClick={() => act('tick', () => post(`${U}/booking/tick`), tt('Đã xếp lượt gửi', 'Batch queued'))}><Play className="h-3.5 w-3.5" /> {tt('Chạy một lượt', 'Run one batch')}</button>
               <button className={secondary} disabled={!!busy} onClick={() => act('auto', () => post(`${U}/booking/auto`, { autoRun: !b?.autoRun }))}><RefreshCw className="h-3.5 w-3.5" /> {b?.autoRun ? tt('Tắt tự chạy', 'Turn off auto-run') : tt('Bật tự chạy', 'Turn on auto-run')}</button>
             </div>
           </div>

@@ -163,8 +163,8 @@ export const createGmailChannel = (opts: GmailOptions = {}): ChannelAdapter => {
       async start(_ctx, _account, o) {
         if (!opts.clientId || !opts.redirectUri) throw new PluginError('Server chưa cấu hình Google OAuth.', 'gmail');
         if (!o?.oauthState) throw new PluginError('Thiếu state OAuth.', 'gmail');
-        const params = new URLSearchParams({ client_id: opts.clientId, redirect_uri: opts.redirectUri, response_type: 'code', access_type: 'offline', prompt: 'consent', scope: SCOPES, state: o.oauthState });
-        return { instructions: 'Mở đường dẫn, chọn tài khoản Gmail dùng để gửi lời mời và cấp quyền.', authUrl: `https://accounts.google.com/o/oauth2/v2/auth?${params}` };
+        const params = new URLSearchParams({ client_id: opts.clientId, redirect_uri: opts.redirectUri, response_type: 'code', access_type: 'offline', prompt: 'consent', scope: SCOPES, state: o.oauthState, ...(o.loginHint ? { login_hint: o.loginHint } : {}) });
+        return { instructions: o.loginHint ? `Mở đường dẫn, đăng nhập ${o.loginHint} (email bạn dùng vào hệ thống) và cấp quyền gửi thư.` : 'Mở đường dẫn, chọn tài khoản Gmail dùng để gửi lời mời và cấp quyền.', authUrl: `https://accounts.google.com/o/oauth2/v2/auth?${params}` };
       },
       async completeOAuth(ctx, account, params) {
         if (!opts.clientId || !opts.clientSecret || !opts.redirectUri) throw new PluginError('Server chưa cấu hình Google OAuth.', 'gmail');

@@ -65,6 +65,9 @@ test('Gmail: kết nối OAuth lưu refresh token mã hóa theo tenant; gửi/đ
   const start = await gmail.login!.start(ctx('acme', 'gmail'), acc, { oauthState: 'st-1' });
   assert.match(start.authUrl!, /gmail\.send/);
   assert.equal(new URL(start.authUrl!).searchParams.get('state'), 'st-1');
+  assert.equal(new URL(start.authUrl!).searchParams.get('login_hint'), null);
+  const hinted = await gmail.login!.start(ctx('acme', 'gmail'), acc, { oauthState: 'st-2', loginHint: 'nv@acme.test' });
+  assert.equal(new URL(hinted.authUrl!).searchParams.get('login_hint'), 'nv@acme.test', 'Gmail mặc định gợi ý email người đăng nhập hệ thống');
   assert.equal((await gmail.login!.completeOAuth!(ctx('acme', 'gmail'), acc, { code: 'acme' })).state, 'ok');
   await gmail.login!.completeOAuth!(ctx('globex', 'gmail'), acc, { code: 'globex' });
   assert.ok(!JSON.stringify(db.prepare('SELECT ciphertext FROM channel_sessions').all()).includes('rt-acme'));

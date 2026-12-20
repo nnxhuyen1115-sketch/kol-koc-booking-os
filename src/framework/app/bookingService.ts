@@ -16,6 +16,7 @@ export const bookingService = (deps: AppDeps, actor: TenantContext) => {
   const scope = tenantScope(deps.db, actor.tenantId);
   const channels = channelRepo(deps.db, actor.tenantId);
   const config = () => scope.getConfig().config;
+  const myEmail = (deps.db.prepare('SELECT email FROM users WHERE user_id = ?').get(actor.userId) as { email?: string } | undefined)?.email;
 
   const adapter = (channel: string) => {
     const a = deps.registry.get('channel', channel);
@@ -27,6 +28,12 @@ export const bookingService = (deps: AppDeps, actor: TenantContext) => {
     channels.ensure(channel, accountId);
     return { channel, accountId };
   };
+  /** Mỗi thành viên kết nối kênh bằng tài khoản của CHÍNH MÌNH (accountId = userId). Quản lý tài khoản người khác cần quyền owner. */
+  const own = (accountId: string | undefined) => {
+    const id = accountId || actor.userId;
+    assertCan(actor, id === actor.userId ? 'tenant.read' : 'tenant.manage');
+    return id;
+  };
 
   return {
     /** Trạng thái các kênh tenant đang dùng (không gọi ra ngoài; checkSession làm riêng). */
@@ -37,8 +44,10 @@ export const bookingService = (deps: AppDeps, actor: TenantContext) => {
       const accounts = channels.list();
       return cfg.channels.priority.map((ch) => {
         const a = deps.registry.get('channel', ch);
+        const mine = a ? channels.ensure(ch, actor.userId, myEmail) : null;
         return {
           channel: ch,
+          mine: mine ? { ...mine, hasSession: Boolean(ctx(ch).sessions.load(actor.userId)) } : null,
           installed: Boolean(a),
           displayName: a?.displayName ?? ch,
           loginKind: a?.login?.completeOAuth ? 'oauth' : a?.login ? 'browser' : 'none',
@@ -47,23 +56,24 @@ export const bookingService = (deps: AppDeps, actor: TenantContext) => {
       });
     },
 
-    async checkSession(channel: string, accountId = 'main') {
-      assertCan(actor, 'tenant.read');
+    async checkSession(channel: string, accountId?: string) {
+      accountId = own(accountId);
       return adapter(channel).checkSession(ctx(channel), acc(channel, accountId));
     },
 
     /** Bắt đầu đăng nhập kênh (owner). Người dùng tự đăng nhập; agent không nhập mật khẩu/OTP. */
-    async startLogin(channel: string, accountId = 'main', oauthState?: string) {
-      assertCan(actor, 'tenant.manage');
+    async startLogin(channel: string, accountId?: string, oauthState?: string) {
+      accountId = own(accountId);
       const a = adapter(channel);
       if (!a.login) throw new StateError(`Kênh ${channel} không cần đăng nhập.`);
       scope.audit({ actorUserId: actor.userId, action: 'channel.login.start', targetType: 'channel_account', targetId: `${channel}:${accountId}` });
-      return a.login.start(ctx(channel), acc(channel, accountId), { oauthState });
+      const row = deps.db.prepare('SELECT email FROM users WHERE user_id = ?').get(accountId) as { email?: string } | undefined;
+      return a.login.start(ctx(channel), acc(channel, accountId), { oauthState, loginHint: channel === 'gmail' ? row?.email : undefined });
     },
 
     /** Hoàn tất đăng nhập; thành công thì mở lại tài khoản (job đang chờ chạy tiếp). */
-    async finishLogin(channel: string, accountId = 'main', oauthParams?: Record<string, string>) {
-      assertCan(actor, 'tenant.manage');
+    async finishLogin(channel: string, accountId?: string, oauthParams?: Record<string, string>) {
+      accountId = own(accountId);
       const a = adapter(channel);
       if (!a.login) throw new StateError(`Kênh ${channel} không cần đăng nhập.`);
       const s = oauthParams && a.login.completeOAuth ? await a.login.completeOAuth(ctx(channel), acc(channel, accountId), oauthParams) : await a.login.finish(ctx(channel), acc(channel, accountId));
@@ -72,14 +82,14 @@ export const bookingService = (deps: AppDeps, actor: TenantContext) => {
       return s;
     },
 
-    async cancelLogin(channel: string, accountId = 'main') {
-      assertCan(actor, 'tenant.manage');
+    async cancelLogin(channel: string, accountId?: string) {
+      accountId = own(accountId);
       await adapter(channel).login?.cancel(ctx(channel), acc(channel, accountId));
     },
 
     /** Mở lại tài khoản kênh sau khi xử lý (owner). Kiểm tra phiên trước — phiên hỏng thì không mở. */
-    async resumeChannel(channel: string, accountId = 'main') {
-      assertCan(actor, 'tenant.manage');
+    async resumeChannel(channel: string, accountId?: string) {
+      accountId = own(accountId);
       const s = await adapter(channel).checkSession(ctx(channel), acc(channel, accountId));
       if (s.state !== 'ok') throw new StateError(`Chưa mở lại được: ${s.detail ?? s.state}. Hãy đăng nhập lại trước.`);
       channels.resume(channel, accountId, actor.userId);

@@ -38,15 +38,15 @@ export interface StartScreenProps {
   calendar: SuggestionView[];
   canWrite: boolean;
   isApprover: boolean;
-  /** Tên các kênh đang dừng, cần đăng nhập lại. */
-  pausedChannels: string[];
+  /** Khối kết nối Zalo/TikTok/Gmail do trang truyền vào. */
+  channelSetup: React.ReactNode;
   onSuggest: (month: string, product: Product) => void;
   onOpen: (campaignId: string) => void;
   /** Phần "Nâng cao" (kênh liên hệ, lịch mùa vụ…) do trang truyền vào. */
   advanced: React.ReactNode;
 }
 
-export const StartScreen: React.FC<StartScreenProps> = ({ tenantId, products, onAddProduct, campaigns, progress, calendar, canWrite, isApprover, pausedChannels, onSuggest, onOpen, advanced }) => {
+export const StartScreen: React.FC<StartScreenProps> = ({ tenantId, products, onAddProduct, campaigns, progress, calendar, canWrite, isApprover, channelSetup, onSuggest, onOpen, advanced }) => {
   const today = useMemo(() => new Date(), []);
   const months = useMemo(() => monthOptions(today, calendar), [today, calendar]);
   const [month, setMonth] = useState(() => defaultMonth(today));
@@ -91,13 +91,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({ tenantId, products, on
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      {pausedChannels.length > 0 && (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <AlertTriangle className="h-4 w-4 shrink-0" />
-          <span className="flex-1 min-w-[200px]">{tt('Cần đăng nhập lại', 'Sign in again to')} {pausedChannels.join(', ')}. {tt('Agent đã dừng gửi trên kênh này và không tự đăng nhập.', 'The agent stopped sending on this channel and will not sign in by itself.')}</span>
-          <button className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 border border-rose-200 hover:bg-rose-100" onClick={() => setAdvancedOpen(true)}>{tt('Xem hướng dẫn', 'See instructions')}</button>
-        </div>
-      )}
+      {channelSetup}
 
       <section className={`${card} p-5 sm:p-7 space-y-5`}>
         <div>

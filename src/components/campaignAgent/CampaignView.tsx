@@ -8,7 +8,7 @@ import { CandidateList } from './CandidateList';
 import { tt } from '../../i18n';
 import { CampaignDetail, STEPS, ORDER, pct, call, get, post, primary, secondary, card, label, input, Run } from './shared';
 
-export const CampaignView: React.FC<{ T: string; detail: CampaignDetail; isApprover: boolean; canWrite: boolean; busy: string | null; run: Run }> = ({ T, detail, isApprover, canWrite, busy, run }) => {
+export const CampaignView: React.FC<{ T: string; detail: CampaignDetail; isApprover: boolean; canWrite: boolean; busy: string | null; run: Run; channelSetup?: React.ReactNode; channelsReady?: boolean }> = ({ T, detail, isApprover, canWrite, busy, run, channelSetup, channelsReady = true }) => {
   const c = detail.campaign;
   const U = `${T}/campaigns/${c.id}`;
   const idx = ORDER.indexOf(c.status);
@@ -48,7 +48,8 @@ export const CampaignView: React.FC<{ T: string; detail: CampaignDetail; isAppro
       {c.status === 'SUGGESTED' && <SuggestionReview U={U} c={c} isApprover={isApprover} canWrite={canWrite} busy={busy} run={run} />}
       {(c.status === 'APPROVED' || c.status === 'BRIEFING') && <BriefForm T={T} U={U} campaign={c} hasBrief={Boolean(detail.brief)} canWrite={canWrite} busy={busy} run={run} />}
       {(c.status === 'RESEARCHING' || c.status === 'LIST_REVIEW') && <CandidateList U={U} status={c.status} isApprover={isApprover} canWrite={canWrite} busy={busy} run={run} get={get} post={post} />}
-      {(c.status === 'BOOKING' || c.status === 'DONE') && <BookingView U={U} isApprover={isApprover} canWrite={canWrite} busy={busy} run={run} />}
+      {c.status === 'BOOKING' && !channelsReady && channelSetup}
+      {(c.status === 'BOOKING' || c.status === 'DONE') && <BookingView U={U} isApprover={isApprover} canWrite={canWrite} busy={busy} run={run} channelsReady={channelsReady} />}
     </div>
   );
 };

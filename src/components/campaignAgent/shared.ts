@@ -28,6 +28,8 @@ export interface ChannelInfo {
   installed: boolean;
   displayName: string;
   loginKind: 'oauth' | 'browser' | 'none';
+  /** Tài khoản kênh của CHÍNH người đang đăng nhập (mỗi người tự kết nối). */
+  mine?: (ChannelAccountState & { hasSession: boolean }) | null;
   accounts: Array<ChannelAccountState & { hasSession: boolean }>;
 }
 export interface AttemptView { id: string; candidateId: string; channel: string; sequence: number; status: string; sentAt: string | null; error: string | null }
@@ -105,7 +107,7 @@ export const REQ_VI: Record<TenantRequest['status'], string> = lazyMap(() => ({ 
 export type Run = <R>(label: string, fn: () => Promise<R>, ok?: string) => Promise<R | undefined>;
 
 export const channelState = (ch: ChannelInfo) => {
-  const acc = ch.accounts.find((a) => a.accountId === 'main') ?? ch.accounts[0];
+  const acc = ch.mine ?? undefined;
   const paused = Boolean(acc && acc.status !== 'active');
   const ready = !paused && ch.installed && (acc?.hasSession || ch.loginKind === 'none');
   return { acc, paused, ready };

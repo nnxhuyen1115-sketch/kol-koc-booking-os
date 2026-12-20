@@ -93,12 +93,23 @@ export const bookingEngine = (deps: AppDeps, tenantId: string) => {
   const addressFor = (cand: Candidate, channel: string) => cand.creator.contacts.find((c) => c.channel === channel)?.address ?? null;
 
   /** Kênh tiếp theo dùng được: theo thứ tự ưu tiên, có plugin, có địa chỉ, tài khoản không bị dừng. */
-  const chooseChannel = (cfg: TenantConfig, cand: Candidate, skip: string[] = []) => {
+  const chooseChannel = (cfg: TenantConfig, cand: Candidate, skip: string[] = [], senderUserId: string | null = null) => {
     for (const ch of cfg.channels.priority) {
-      if (skip.includes(ch) || !adapterFor(cfg, ch) || !addressFor(cand, ch)) continue;
-      channels.ensure(ch);
-      const acc = channels.activeAccount(ch);
-      if (acc) return { channel: ch, accountId: acc.accountId };
+      const adapter = skip.includes(ch) ? null : adapterFor(cfg, ch);
+      if (!adapter || !addressFor(cand, ch)) continue;
+      // Gửi bằng tài khoản của người tạo campaign (mỗi người kết nối kênh của mình); không có thì tài khoản chung 'main'.
+      const usable = (id: string) => {
+        const a = channels.get(ch, id);
+        return Boolean(a && a.status === 'active' && (!adapter.login || ctxFor(cfg, adapter.id).sessions.load(id)));
+      };
+      const ids = [...(senderUserId ? [senderUserId] : []), 'main'];
+      const hit = ids.find(usable);
+      if (hit) return { channel: ch, accountId: hit };
+      if (!adapter.login) {
+        channels.ensure(ch);
+        const acc = channels.activeAccount(ch);
+        if (acc) return { channel: ch, accountId: acc.accountId };
+      }
     }
     return null;
   };
@@ -176,7 +187,7 @@ export const bookingEngine = (deps: AppDeps, tenantId: string) => {
       const pending = cands.filter((c) => c.status === 'pending' && !inFlight.has(c.id) && !c.needsHuman).sort((a, b) => b.score - a.score);
       for (const c of pending.slice(0, quota === Infinity ? undefined : quota)) {
         const tried = attempts.filter((a) => a.candidateId === c.id && a.sequence === 0 && a.status === 'failed').map((a) => a.channel);
-        const pick = chooseChannel(cfg, c, tried);
+        const pick = chooseChannel(cfg, c, tried, campaign.createdBy);
         if (!pick) {
           repo.updateCandidate({ ...c, needsHuman: true, lastReply: 'Không có kênh liên hệ dùng được (thiếu Zalo/email/TikTok hoặc kênh đang dừng).' });
           report.noChannel++;
@@ -284,7 +295,7 @@ export const bookingEngine = (deps: AppDeps, tenantId: string) => {
         if (e instanceof RecipientUnavailableError) {
           // Không tính lỗi kênh. Lời mời: thử kênh dự phòng nếu tenant bật fallback.
           if (p.sequence === 0 && cfg.channels.fallback) {
-            const next = chooseChannel(cfg, cand, [p.channel, ...repo.listAttempts(p.campaignId).filter((a) => a.candidateId === cand.id && a.status === 'failed').map((a) => a.channel)]);
+            const next = chooseChannel(cfg, cand, [p.channel, ...repo.listAttempts(p.campaignId).filter((a) => a.candidateId === cand.id && a.status === 'failed').map((a) => a.channel)], campaign.createdBy);
             if (next) {
               enqueueSend({ campaignId: p.campaignId, candidateId: cand.id, sequence: 0, ...next });
               return { outcome: 'done', note: `Chuyển sang kênh ${next.channel}.` };

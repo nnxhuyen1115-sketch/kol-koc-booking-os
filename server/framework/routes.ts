@@ -406,7 +406,7 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
   const bsvc = (req: FrameworkRequest) => bookingService(runtime.app, req.fwTenant!);
   const CH = `${T}/channels/:channel`;
   const chOf = (req: FrameworkRequest) => String(req.params.channel);
-  const accOf = (req: FrameworkRequest) => (typeof req.body?.accountId === 'string' ? req.body.accountId : typeof req.query.accountId === 'string' ? req.query.accountId : 'main');
+  const accOf = (req: FrameworkRequest) => (typeof req.body?.accountId === 'string' ? req.body.accountId : typeof req.query.accountId === 'string' ? req.query.accountId : req.fwTenant!.userId);
   /** state OAuth kênh → (tenant, kênh, tài khoản, người bắt đầu); dùng một lần, hết hạn sau 10 phút. */
   const oauthStates = new Map<string, { ctx: NonNullable<FrameworkRequest['fwTenant']>; channel: string; accountId: string; exp: number }>();
 
