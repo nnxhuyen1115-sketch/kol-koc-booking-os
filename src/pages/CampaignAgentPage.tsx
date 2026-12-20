@@ -181,7 +181,8 @@ export const CampaignAgentPage: React.FC<Props> = ({ products, onAddProduct, onS
       </div>
     );
 
-  const openNotes = notifications.filter((n) => !n.resolvedAt);
+  // Thông báo kênh dừng đã thể hiện ở dải "Kênh liên hệ" (nút Kết nối) nên không lặp lại ở đây.
+  const openNotes = notifications.filter((n) => !n.resolvedAt && !n.kind.startsWith('channel.'));
 
   return (
     <div className="space-y-5">

@@ -142,7 +142,7 @@ export const DEFAULT_TENANT_CONFIG: TenantConfig = {
     gmail: { perHour: 30, perDay: 150, minDelaySec: 20, maxDelaySec: 60, batchSize: 10 }
   },
   followUp: { maxCount: 2, intervalDays: 2 },
-  channels: { priority: ['zalo', 'gmail', 'tiktok'], fallback: true },
+  channels: { priority: ['gmail', 'zalo', 'tiktok'], fallback: true },
   seasonalCalendar: DEFAULT_SEASONAL_CALENDAR,
   maxResearchRounds: 3,
   trialSize: 15,

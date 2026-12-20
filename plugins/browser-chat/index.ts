@@ -320,7 +320,7 @@ export const createBrowserChatChannel = (channel: BrowserChannelId, opts: Browse
         const p = await context.newPage();
         await p.goto(driver.loginUrl, { waitUntil: 'domcontentloaded' });
         logins.set(k, { browser, context, page: p });
-        return { instructions: channel === 'zalo' ? 'Quét mã QR trong cửa sổ Chrome vừa mở, rồi bấm "Đã đăng nhập xong".' : 'Đăng nhập TikTok trong cửa sổ Chrome vừa mở, rồi bấm "Đã đăng nhập xong".' };
+        return { instructions: channel === 'zalo' ? 'Quét mã QR trong cửa sổ Chrome vừa mở, rồi bấm "Đã đăng nhập xong".' : 'Trong cửa sổ Chrome vừa mở, chọn "Sử dụng mã QR" rồi quét bằng app TikTok trên điện thoại (cách này không cần nhận mã SMS/email), sau đó bấm "Đã đăng nhập xong".' };
       },
       async finish(ctx, a) {
         const k = key(ctx, a);
