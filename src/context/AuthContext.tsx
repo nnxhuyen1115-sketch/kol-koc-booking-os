@@ -193,7 +193,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const currentUser: UserAccount = me
     ? (() => {
         const a = toAccount({ userId: me.user.userId, email: me.user.email, name: me.user.name, roles: activeTenant?.roles ?? [] }, activeTenant);
-        // Chủ hệ thống (quản trị nền tảng) có quyền như chủ công ty ở mọi nơi.
+        // Admin hệ thống (quản trị nền tảng) có quyền như chủ công ty ở mọi nơi.
         return me.isPlatformAdmin ? { ...a, isOwner: true, isSystemOwner: true, role: 'OWNER' as const, permissions: { ...DEFAULT_PERMISSIONS.OWNER } } : a;
       })()
     : { id: '', name: '', email: '', initials: '?', role: null, status: 'PENDING', workspaceMembership: '', requestedAt: '', permissions: { ...DEFAULT_PERMISSIONS.VIEWER } };

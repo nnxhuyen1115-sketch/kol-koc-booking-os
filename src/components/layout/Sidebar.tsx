@@ -175,7 +175,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
             <div className="text-[11px] text-slate-400 flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-              <span className="truncate">{currentUser.isSystemOwner ? tt('CHỦ HỆ THỐNG', 'SYSTEM OWNER') : currentUser.isOwner ? 'OWNER' : (currentUser.role || 'Member')}</span>
+              <span className="truncate">{currentUser.isSystemOwner ? tt('ADMIN HỆ THỐNG', 'SYSTEM ADMIN') : currentUser.isOwner ? 'OWNER' : (currentUser.role || 'Member')}</span>
             </div>
           </div>
         </button>
