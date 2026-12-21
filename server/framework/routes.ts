@@ -483,8 +483,16 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
     req.fwScope!.audit({ actorUserId: req.fwUser!.userId, action: 'creator_list.clear' });
     return { ok: true };
   }));
-  // ---------- Vào công ty: tên + mã mời (vào ngay) hoặc chỉ tên (chủ công ty duyệt) ----------
-  app.post('/api/fw/join', authed, wrap((req) => workspace.join(req.fwUser!.userId, req.body ?? {})));
+  // ---------- Vào công ty: tên (kèm mã mời nếu có), luôn chờ chủ công ty hoặc Admin hệ thống duyệt ----------
+  app.post('/api/fw/join', authed, wrap((req) => {
+    const userId = req.fwUser!.userId;
+    const result = workspace.join(userId, req.body ?? {});
+    // Admin hệ thống không cần ai duyệt: vào thẳng với đủ quyền.
+    if (!onboarding.isAdmin(userId)) return result;
+    const { tenantId, tenantName } = result.request;
+    workspace.decide(tenantId, result.request.id, userId, { approve: true, roles: ['owner', 'approver'] });
+    return { joined: true, tenant: { tenantId, name: tenantName } };
+  }));
   app.post('/api/fw/join-requests/:id/cancel', authed, wrap((req) => (workspace.cancel(req.fwUser!.userId, String(req.params.id)), { ok: true })));
   app.get(`${T}/join-code`, ...tenantRead, route((req) => (assertCan(req.fwTenant!, 'tenant.manage'), workspace.codeInfo(req.fwTenant!.tenantId))));
   // Mã chỉ hiện đúng một lần khi tạo; server chỉ giữ bản băm.

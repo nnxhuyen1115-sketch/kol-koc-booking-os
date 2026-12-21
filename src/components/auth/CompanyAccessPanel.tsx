@@ -4,7 +4,7 @@ import { wsCall, wsPost } from '../../services/workspace';
 import { tt } from '../../i18n';
 
 /**
- * Cho chủ công ty: mã mời (vào xem ngay) và yêu cầu tham gia (chỉ gõ tên công ty, chờ duyệt).
+ * Cho chủ công ty: mã mời (vẫn phải duyệt) và yêu cầu tham gia (chỉ gõ tên công ty, chờ duyệt).
  * Mã chỉ hiện một lần khi tạo vì server chỉ giữ bản băm; lộ mã thì bấm "Đổi mã".
  */
 
@@ -53,7 +53,7 @@ export const CompanyAccessPanel: React.FC<{ tenantId: string; companyName: strin
       <section className={`${card} space-y-3`}>
         <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5"><KeyRound className="w-4 h-4 text-rose-500" /> {tt('Mã mời vào công ty', 'Company invite code')}</h2>
         <p className="text-xs text-slate-500">
-          {tt('Gửi cho nhân viên', 'Send to staff')} <b>{tt('tên công ty', 'the company name')} "{companyName}"</b> {tt('và mã mời. Họ đăng nhập Google, gõ đúng tên + mã là vào xem được ngay (vai trò Người xem). Không có mã thì họ gửi yêu cầu, bạn duyệt bên dưới.', 'and the invite code. They sign in, type the exact name + code and get in right away (Viewer role). Without a code they send a request and you approve it below.')}
+          {tt('Gửi cho nhân viên', 'Send to staff')} <b>{tt('tên công ty', 'the company name')} "{companyName}"</b> {tt('và mã mời. Họ đăng nhập Google, gõ đúng tên + mã rồi gửi yêu cầu. Bạn duyệt bên dưới thì họ mới vào được, có mã hay không cũng vậy.', 'and the invite code. They sign in, type the exact name + code and send a request. They only get in after you approve it below, with or without a code.')}
         </p>
         {fresh ? (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 space-y-2">

@@ -435,7 +435,7 @@ test('quản trị lần đầu: nhận quyền bằng mã in ở console (khôn
   }
 });
 
-test('vào công ty bằng tên + mã mời: đúng → viewer ngay; sai tên/mã cùng một lỗi; 5 lần sai bị khóa; đổi mã thì mã cũ hết hiệu lực', async () => {
+test('vào công ty bằng tên + mã mời: đúng → vẫn chờ duyệt; sai tên/mã cùng một lỗi; 5 lần sai bị khóa; đổi mã thì mã cũ hết hiệu lực', async () => {
   const s = await start();
   const A = '/api/fw/tenants/acme';
   try {
@@ -454,7 +454,9 @@ test('vào công ty bằng tên + mã mời: đúng → viewer ngay; sai tên/m�
 
     // Tên không phân biệt hoa/thường; mã không phân biệt hoa/thường, gạch nối.
     const ok = await (await s.call('newbie', 'POST', '/api/fw/join', { companyName: 'ACME', code: code.toLowerCase().replace(/-/g, ' ') })).json();
-    assert.equal(ok.joined, true);
+    assert.equal(ok.joined, false, 'có mã vẫn phải chờ duyệt');
+    assert.equal((await s.call('newbie', 'GET', `${A}/records/bookings`)).status, 404);
+    assert.equal((await s.call('owner', 'POST', `${A}/join-requests/${ok.request.id}/approve`, { roles: ['viewer'] })).status, 200);
     const me = await (await s.call('newbie', 'GET', '/api/fw/me')).json();
     assert.deepEqual(me.tenants.map((t: { tenantId: string; roles: string[] }) => [t.tenantId, t.roles]), [['acme', ['viewer']]]);
     // Viewer đọc được dữ liệu, không ghi được.
@@ -715,6 +717,19 @@ test('quản trị nền tảng kick người dùng: gỡ khỏi công ty, thu h
     assert.equal((await call('POST', `/api/fw/admin/users/${s.users.viewer.userId}/restore`)).status, 200);
     assert.equal((await s.call('viewer', 'GET', '/api/fw/me')).status, 200);
     assert.deepEqual((await (await s.call('viewer', 'GET', '/api/fw/me')).json()).tenants, [], 'khôi phục xong vẫn chưa thuộc công ty nào');
+  } finally {
+    await s.close();
+  }
+});
+
+test('Admin hệ thống xin vào công ty thì vào thẳng, không cần duyệt', async () => {
+  const s = await start();
+  try {
+    createOnboardingStore(s.db).grantAdmin(s.users.newbie.email);
+    const r = await (await s.call('newbie', 'POST', '/api/fw/join', { companyName: 'Acme' })).json();
+    assert.equal(r.joined, true);
+    const me = await (await s.call('newbie', 'GET', '/api/fw/me')).json();
+    assert.deepEqual(me.tenants[0].roles.sort(), ['approver', 'owner']);
   } finally {
     await s.close();
   }

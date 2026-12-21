@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Building2, KeyRound, Loader2, LogIn, LogOut, Plus, Send, X } from 'lucide-react';
+import { Building2, KeyRound, Loader2, LogOut, Plus, Send, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { workspaceApi } from '../../services/workspace';
 import { LanguageSwitch, tt, useI18n } from '../../i18n';
@@ -147,10 +147,11 @@ export const CompanyChooser: React.FC<{ onDone?: () => void; onCancel?: () => vo
       if (r.joined) {
         switchTenant(r.tenant.tenantId);
         onDone?.();
-      } else {
-        setMsg({ type: 'ok', text: t(`Đã gửi yêu cầu vào "${r.request.tenantName}". Khi chủ công ty duyệt, bạn bấm "Kiểm tra lại".`, `Request to join "${r.request.tenantName}" sent. Once the owner approves it, press "Check again".`) });
-        setName('');
+        return;
       }
+      setMsg({ type: 'ok', text: t(`Đã gửi yêu cầu vào "${r.request.tenantName}". Khi được duyệt, bạn bấm "Kiểm tra lại".`, `Request to join "${r.request.tenantName}" sent. Once it is approved, press "Check again".`) });
+      setName('');
+      setCode('');
     });
   const create = () =>
     run(async () => {
@@ -200,11 +201,11 @@ export const CompanyChooser: React.FC<{ onDone?: () => void; onCancel?: () => vo
               <input className={`${input} font-mono uppercase`} value={code} onChange={(e) => setCode(e.target.value)} placeholder={t('vd: SAKOS-7K2P-QM4X', 'e.g. SAKOS-7K2P-QM4X')} />
             </label>
             <p className="text-[11px] text-slate-500 leading-relaxed">
-              {lang === 'en' ? <><b>With an invite code</b> (sent by the company owner): you get in right away. <b>Without a code</b>: a request is sent and you can see the data once the owner approves it.</> : <><b>Có mã mời</b> (chủ công ty gửi): vào xem được ngay. <b>Không có mã</b>: hệ thống gửi yêu cầu, chủ công ty duyệt thì bạn mới xem được dữ liệu.</>}
+              {lang === 'en' ? <>With or without an invite code, a request is sent. You can see the data once the company owner or the system admin approves it.</> : <>Có mã mời hay không thì hệ thống cũng gửi yêu cầu. Chủ công ty hoặc Admin hệ thống duyệt thì bạn mới xem được dữ liệu.</>}
             </p>
             <button className={`${primary} w-full`} disabled={busy || name.trim().length < 2} onClick={join}>
-              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : code.trim() ? <LogIn className="w-4 h-4" /> : <Send className="w-4 h-4" />}
-              {code.trim() ? t('Vào công ty', 'Join company') : t('Gửi yêu cầu tham gia', 'Request to join')}
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+              {t('Gửi yêu cầu tham gia', 'Request to join')}
             </button>
           </div>
         ) : (

@@ -6,7 +6,7 @@ import { slugify } from './onboardingStore';
 
 /**
  * Vào một công ty đã có:
- *  - gõ tên công ty + mã mời đúng → thành viên (viewer) ngay;
+ *  - gõ tên công ty + mã mời đúng → vẫn là yêu cầu chờ duyệt (mã chỉ chứng minh được mời);
  *  - chỉ gõ tên → yêu cầu tham gia, owner duyệt mới được xem.
  * Chỉ biết tên thì KHÔNG xem được gì. Mã mời chỉ lưu dạng băm, owner đổi/thu hồi được.
  *
@@ -94,13 +94,14 @@ export const createWorkspaceStore = (db: Db, now: () => number = Date.now) => {
 
     // ---------- người muốn vào ----------
     /**
-     * Có mã → kiểm tra và vào ngay (viewer). Không mã → tạo yêu cầu chờ owner duyệt.
+     * Luôn tạo yêu cầu chờ duyệt; có mã thì kiểm tra mã trước.
      * Sai tên hoặc sai mã đều trả cùng một thông báo để không lộ công ty nào tồn tại qua mã.
      */
-    join(userId: string, input: { companyName?: unknown; code?: unknown }): { joined: true; tenant: Tenant } | { joined: false; request: JoinRequest } {
+    join(userId: string, input: { companyName?: unknown; code?: unknown }): { joined: false; request: JoinRequest } {
       const name = typeof input.companyName === 'string' ? input.companyName.trim() : '';
       const code = typeof input.code === 'string' ? normCode(input.code) : '';
       if (name.length < 2) throw new JoinError('Nhập tên công ty.');
+      let invitedTo: Tenant | null = null;
       if (code) {
         const f = recentFails(userId);
         if (f.length >= MAX_FAILS) throw new JoinError('Bạn nhập sai quá nhiều lần. Thử lại sau 15 phút.');
@@ -112,17 +113,9 @@ export const createWorkspaceStore = (db: Db, now: () => number = Date.now) => {
           throw new JoinError('Tên công ty hoặc mã mời không đúng.');
         }
         fails.delete(userId);
-        const scope = tenantScope(db, t.tenantId);
-        if (!scope.getMembership(userId)) {
-          tx(db, () => {
-            scope.setMember(userId, ['viewer'], userId);
-            db.prepare("UPDATE tenant_join_requests SET status = 'approved', decided_at = ?, reason = 'mã mời' WHERE tenant_id = ? AND user_id = ? AND status = 'pending'").run(nowIso(), t.tenantId, userId);
-            scope.audit({ actorUserId: userId, action: 'member.join_with_code', targetType: 'user', targetId: userId });
-          });
-        }
-        return { joined: true, tenant: t };
+        invitedTo = t;
       }
-      const t = findByName(name);
+      const t = invitedTo ?? findByName(name);
       if (!t) throw new JoinError('Không tìm thấy công ty có tên này. Kiểm tra lại tên, hoặc nhờ chủ công ty gửi mã mời.');
       const scope = tenantScope(db, t.tenantId);
       if (scope.getMembership(userId)) throw new JoinError('Bạn đã là thành viên công ty này.');
@@ -132,7 +125,7 @@ export const createWorkspaceStore = (db: Db, now: () => number = Date.now) => {
       const email = platform.getUser(userId)?.email ?? '';
       tx(db, () => {
         db.prepare("INSERT INTO tenant_join_requests (id, tenant_id, user_id, status, created_at) VALUES (?, ?, ?, 'pending', ?)").run(id, t.tenantId, userId, nowIso());
-        channelRepo(db, t.tenantId).notify({ level: 'warning', kind: 'member.join_request', message: `${email} xin tham gia công ty. Chủ công ty duyệt ở mục Thành viên.` });
+        channelRepo(db, t.tenantId).notify({ level: 'warning', kind: 'member.join_request', message: `${email} xin tham gia công ty${invitedTo ? ' (có mã mời)' : ''}. Chủ công ty duyệt ở mục Thành viên.` });
         scope.audit({ actorUserId: userId, action: 'member.join_request', targetType: 'user', targetId: userId });
       });
       return { joined: false, request: store.get(id)! };
