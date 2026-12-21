@@ -1,3 +1,4 @@
+import { getActiveTenantId } from '../../services/workspace';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Bot, CheckCircle2, Database, Mail, MessageCircle, RefreshCw, Sparkles, Upload, Workflow } from 'lucide-react';
 import { Creator, ImportSession } from '../../types';
@@ -23,7 +24,7 @@ export const DataConnectionControlCenter: React.FC<Props> = ({ creators, imports
     setRemote((value) => ({ ...value, checking: true }));
     const [gmailResult, chatResult] = await Promise.allSettled([
       fetch('/api/integrations/gmail/status').then((response) => response.ok ? response.json() : Promise.reject()),
-      fetch('/api/booking-rooms/team:general').then((response) => response.ok ? response.json() : Promise.reject())
+      fetch(`/api/booking-rooms/team:${getActiveTenantId()}`).then((response) => response.ok ? response.json() : Promise.reject())
     ]);
     setRemote({
       gmailConnected: gmailResult.status === 'fulfilled' && Boolean(gmailResult.value.connected),

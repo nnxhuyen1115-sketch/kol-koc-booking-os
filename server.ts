@@ -8,6 +8,8 @@ import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
 import { registerCampaignAgentRoutes } from './server/campaignAgentRoutes';
+import { createOnboardingStore } from './src/framework/storage/onboardingStore';
+import { legacyDenial } from './server/framework/legacyGuard';
 import { createFrameworkAuth } from './server/framework/auth';
 import { registerFrameworkRoutes, requireUser, type FrameworkRequest } from './server/framework/routes';
 import { createPlatformStore } from './src/framework/storage/tenantStore';
@@ -111,14 +113,16 @@ async function startServer() {
   });
   const frameworkRuntime = createFrameworkRuntime(frameworkDb);
   // Các API cũ (/api/* ngoài /api/fw) dùng chung khóa Gmail/Kalodata/Gemini của server, không tách theo công ty.
-  // Khi public lên mạng, chỉ người đã đăng nhập VÀ thuộc ít nhất một công ty mới được gọi; callback đăng nhập Google phải mở.
+  // Khi public lên mạng phải đăng nhập mới gọi được, quyền cụ thể xem legacyGuard.ts; callback đăng nhập Google phải mở.
   const legacyPlatform = createPlatformStore(frameworkDb);
+  const legacyAdmins = createOnboardingStore(frameworkDb);
   const requireLegacyAccess = requireUser(frameworkAuth);
   app.use('/api', (req, res, next) => {
     if (req.path.startsWith('/fw/') || req.path === '/auth/google/callback') return next();
     requireLegacyAccess(req, res, () => {
       const uid = (req as FrameworkRequest).fwUser!.userId;
-      if (legacyPlatform.tenantsOfUser(uid).length === 0) return res.status(403).json({ message: 'Tài khoản chưa thuộc công ty nào.' });
+      const denied = legacyDenial(req.path, { isAdmin: legacyAdmins.isAdmin(uid), tenantIds: legacyPlatform.tenantsOfUser(uid).map((t) => t.tenantId) });
+      if (denied) return res.status(403).json({ message: denied });
       next();
     });
   });
@@ -297,7 +301,7 @@ async function startServer() {
     const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
     if (!message) return res.status(400).json({ message: 'Tin nhắn không được để trống.' });
     const store = readRoomStore();
-    const item = { id: crypto.randomUUID(), roomId: req.params.roomId, senderUserId: String(req.body?.senderUserId || 'unknown'), senderName: String(req.body?.senderName || 'Thành viên'), message, attachment: req.body?.attachment || null, createdAt: new Date().toISOString() };
+    const item = { id: crypto.randomUUID(), roomId: req.params.roomId, senderUserId: (req as unknown as FrameworkRequest).fwUser!.userId, senderName: (req as unknown as FrameworkRequest).fwUser!.name || (req as unknown as FrameworkRequest).fwUser!.email, message, attachment: req.body?.attachment || null, createdAt: new Date().toISOString() };
     store.messages.push(item); writeRoomStore(store); res.status(201).json(item);
   });
   app.post('/api/booking-rooms/:roomId/tasks', (req, res) => {

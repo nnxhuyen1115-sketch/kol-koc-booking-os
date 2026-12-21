@@ -1,3 +1,4 @@
+import { getActiveTenantId } from '../services/workspace';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Bot, CheckCircle2, Database, FileSpreadsheet, LockKeyhole, Mail, MessageCircle, RefreshCw, ShieldCheck, Sparkles, Upload, Users } from 'lucide-react';
 import { BookingRecord, Company, Creator, ImportSession, OutreachQueueItem } from '../types';
@@ -27,7 +28,7 @@ export const OwnerControlCenterPage: React.FC<Props> = ({ activeCompany, creator
     const [history, gmail, room] = await Promise.allSettled([
       importRepository.getHistory(),
       fetch('/api/integrations/gmail/status', { cache: 'no-store' }).then((response) => response.ok ? response.json() : Promise.reject()),
-      fetch('/api/booking-rooms/team:general', { cache: 'no-store' }).then((response) => response.ok ? response.json() : Promise.reject())
+      fetch(`/api/booking-rooms/team:${getActiveTenantId()}`, { cache: 'no-store' }).then((response) => response.ok ? response.json() : Promise.reject())
     ]);
     if (history.status === 'fulfilled') setImports(history.value);
     setGmailConnected(gmail.status === 'fulfilled' && Boolean(gmail.value.connected));

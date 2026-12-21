@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, AtSign, Loader2, MessageCircle, Minimize2, Plus, RefreshCw, Reply, Search, Send, X } from 'lucide-react';
+import { getActiveTenantId } from '../../services/workspace';
 
 interface Props {
   currentUser?: { id?: string; name?: string; fullName?: string } | null;
   onShowToast?: (title: string, description: string, type: 'success' | 'error' | 'info') => void;
 }
 
-const ROOM_ID = 'team:general';
+// Mỗi công ty một phòng chat; server chỉ cho thành viên của công ty đó vào.
+const roomId = () => `team:${getActiveTenantId()}`;
 const initials = (name: string) => name.split(/\s+/).map((part) => part[0]).join('').slice(-2).toUpperCase();
 
 export const FloatingTeamChat: React.FC<Props> = ({ currentUser, onShowToast }) => {
@@ -25,7 +27,7 @@ export const FloatingTeamChat: React.FC<Props> = ({ currentUser, onShowToast }) 
 
   const load = async () => {
     try {
-      const response = await fetch(`/api/booking-rooms/${ROOM_ID}`);
+      const response = await fetch(`/api/booking-rooms/${roomId()}`);
       if (!response.ok) throw new Error('Chat server unavailable');
       const data = await response.json();
       setMessages(data.messages || []);
@@ -51,7 +53,7 @@ export const FloatingTeamChat: React.FC<Props> = ({ currentUser, onShowToast }) 
     if (!draft.trim() || sending) return;
     setSending(true);
     try {
-      const response = await fetch(`/api/booking-rooms/${ROOM_ID}/messages`, {
+      const response = await fetch(`/api/booking-rooms/${roomId()}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: draft.trim(), senderUserId: me, senderName: name, replyToMessageId: replyTo?.id || null })
