@@ -120,6 +120,13 @@ export const suggestDirections = (i: DirectionInput): DirectionSuggestion[] => {
     };
   };
 
+  // Tết theo Âm lịch nên mốc cao điểm cố định chỉ là ước lượng; ghi rõ ngày mùng 1 để người duyệt không hiểu nhầm.
+  const TET_DAY_BY_YEAR: Record<number, string> = { 2026: '17/02/2026', 2027: '06/02/2027', 2028: '26/01/2028' };
+  const eventLead = (key: string, name: string, y: number) =>
+    key === 'tet'
+      ? `Tháng này cần chuẩn bị cho ${name}${TET_DAY_BY_YEAR[y] ? ` (mùng 1 Tết ngày ${TET_DAY_BY_YEAR[y]})` : ''}`
+      : `Tháng này có ${name}`;
+
   const out: DirectionSuggestion[] = [];
   const tierText = `${i.product.name} thuộc nhóm ${TIER_LABEL[tier]}`;
 
@@ -133,7 +140,7 @@ export const suggestDirections = (i: DirectionInput): DirectionSuggestion[] => {
     out.push(make({
       id: `event:${e.key}`,
       title: `Bám mốc ${e.name}`,
-      reason: `Tháng này có ${e.name}, cần bắt đầu liên hệ từ ${isoDate(start).split('-').reverse().slice(0, 2).join('/')} để kịp lên video trước ngày sale. ${tierText} nên ưu tiên ${tier === 'high' ? 'ít người nhưng review kỹ' : 'KOC có đơn hàng thật'}.${history}`,
+      reason: `${eventLead(e.key, e.name, year)}, cần bắt đầu liên hệ từ ${isoDate(start).split('-').reverse().slice(0, 2).join('/')} để kịp lên video trước ngày sale. ${tierText} nên ưu tiên ${tier === 'high' ? 'ít người nhưng review kỹ' : 'KOC có đơn hàng thật'}.${history}`,
       kolType: tier === 'high' ? 'KOL review chuyên sâu, 50–300k follow' : tier === 'low' ? 'KOC nhỏ có lượt bán, 5–50k follow' : 'Mix KOC bán hàng và micro-KOL, 10–100k follow',
       campaignType: e.campaignType ?? 'general',
       eventKey: e.key,

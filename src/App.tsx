@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState, useEffect, useRef, useMemo } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   NavigationRoute,
   Company,
@@ -14,7 +14,8 @@ import {
 } from './types';
 import { creatorRepository, campaignRepository } from './services/storage';
 import { records, replaceCollection, type WorkspaceTenant } from './services/workspace';
-import { CompanyChooser, LoginScreen, WorkspaceLoading } from './components/auth/WorkspaceGate';
+import { WorkDigestDialog } from './components/common/WorkDigestDialog';
+import { CompanyChooser, LoginScreen, WelcomeSplash, WorkspaceLoading } from './components/auth/WorkspaceGate';
 import { LegacyDataImport } from './components/auth/LegacyDataImport';
 import { generatePersonalizedMessage } from './data/mockOutreachData';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -74,6 +75,13 @@ const PageLoader = () => (
   </div>
 );
 
+/** Creator từ booking nằm đúng cột Kanban theo tiến độ booking của họ. */
+const KANBAN_BY_BOOKING: Record<string, CreatorStatus> = {
+  Accepted: 'accepted', 'Shipping Pending': 'accepted', 'In Transit': 'shipping_updated', Delivered: 'shipping_updated',
+  'Waiting Content': 'shipping_updated', 'Waiting Leader Approval': 'shipping_updated', 'Ready to Air': 'shipping_updated',
+  Posted: 'posted', Completed: 'completed'
+};
+
 const creatorsFromBookings = (records: BookingRecord[], companyId: string): Creator[] => {
   const byId = new Map<string, BookingRecord>();
   records.filter((record) => !record.companyId || record.companyId === companyId).forEach((record) => {
@@ -92,7 +100,7 @@ const creatorsFromBookings = (records: BookingRecord[], companyId: string): Crea
     platforms: ['TikTok'],
     metrics: { followers: 0, followersDisplay: '—', gmv30D: 0, gmv30DDisplay: String(record.gmv || '—'), engagementRate: 0, avgViews: 0, avgViewsDisplay: '—', postsCount: 0 },
     contact: { tiktok: record.creatorUrl || '', hasFullContact: false },
-    status: record.publishedContentUrl ? 'posted' : 'imported', companyId,
+    status: KANBAN_BY_BOOKING[record.bookingStatus] ?? (record.publishedContentUrl ? 'posted' : 'imported'), companyId,
     campaignId: record.campaignId, campaignName: record.campaignName, priority: 'Medium',
     aiAnalysis: { productFitScore: 0, brandFitScore: 0, overallScore: 0, riskLevel: 'Trung bình', summary: '', strengths: [], cautions: [], suggestedAngles: '', collaborationProposal: '', bestOutreachTime: '' },
     recentVideos: [], notes: record.leaderNote, lastContactDate: record.firstContactDate,
@@ -705,6 +713,12 @@ function AppContent() {
       }
     };
   });
+  // Creator đang ở giai đoạn tiếp cận (chưa có booking) vẫn hiện trên Kanban cùng creator từ booking.
+  const bookedHandles = new Set(displayCreators.map((c) => c.username.replace(/^@/, '').toLowerCase()));
+  const pipelineOnly = importedBookingCreators.length > 0
+    ? companyCreators.filter((c) => !['imported', 'unreviewed'].includes(c.status) && !c.candidatePool && !bookedHandles.has(c.username.replace(/^@/, '').toLowerCase()))
+    : [];
+  displayCreators.push(...pipelineOnly);
   const uniqueDisplayCreators = Array.from(new Map(displayCreators.map((creator) => [creator.username.replace(/^@/, '').toLowerCase(), creator])).values());
 
   // Filter campaigns for active company
@@ -723,6 +737,7 @@ function AppContent() {
 
   return (
     <div className="flex h-screen bg-[#FAF8FF] text-slate-800 font-sans overflow-hidden antialiased">
+      <WorkDigestDialog bookings={visibleBookings} userName={currentUser.name} scope={`${activeTenant?.tenantId ?? ''}.${me?.user.userId ?? ''}`} onGo={handleNavigate} />
       {/* Sidebar Navigation */}
       <div className={`fixed inset-y-0 left-0 z-40 transition-transform duration-200 lg:static lg:translate-x-0 ${menuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
       <Sidebar
@@ -1111,10 +1126,24 @@ function WorkspaceRouter() {
   return <AppContent key={activeTenant.tenantId} />;
 }
 
+/** Quét QR xem thử: server chuyển tới /?hello=1 → hiện màn "Xin chào" 2 giây rồi vào hệ thống. */
+const useHelloOnce = () => {
+  const [hello, setHello] = useState(() => new URLSearchParams(window.location.search).get('hello') === '1');
+  const done = useCallback(() => {
+    const u = new URL(window.location.href);
+    u.searchParams.delete('hello');
+    window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+    setHello(false);
+  }, []);
+  return { hello, done };
+};
+
 export default function App() {
+  const { hello, done } = useHelloOnce();
   return (
     <AuthProvider>
       <WorkspaceRouter />
+      {hello && <WelcomeSplash onDone={done} />}
     </AuthProvider>
   );
 }

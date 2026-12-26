@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Building2, KeyRound, Loader2, LogOut, Plus, Send, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { workspaceApi } from '../../services/workspace';
@@ -42,7 +42,26 @@ const GoogleMark: React.FC = () => (
   </svg>
 );
 
+/** Màn chào 2 giây (linh vật Flo + "Xin chào") trước khi hiện form đăng nhập. */
+export const WelcomeSplash: React.FC<{ onDone: () => void }> = ({ onDone }) => {
+  const { t } = useI18n();
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    const a = window.setTimeout(() => setLeaving(true), 1650);
+    const b = window.setTimeout(onDone, 2000);
+    return () => { window.clearTimeout(a); window.clearTimeout(b); };
+  }, [onDone]);
+  return (
+    <div role="status" aria-live="polite" className={`welcome-splash fixed inset-0 z-50 flex flex-col items-center justify-center gap-2 px-6 text-center ${leaving ? 'welcome-out' : ''}`}>
+      <img src="/mascot/flo-laptop.png" alt="Flo" width={900} height={632} className="welcome-flo h-auto w-[min(420px,80vw)] select-none" draggable={false} />
+      <h1 className="welcome-text text-4xl font-bold tracking-tight text-rose-700">{t('Xin chào!', 'Hello!')}</h1>
+      <p className="welcome-text text-sm text-rose-500" style={{ animationDelay: '.15s' }}>{t('Chào mừng bạn đến với Creator Flow', 'Welcome to Creator Flow')}</p>
+    </div>
+  );
+};
+
 export const LoginScreen: React.FC = () => {
+  const [welcome, setWelcome] = useState(true);
   const { t } = useI18n();
   const expired = new URLSearchParams(window.location.search).get('login') === 'expired';
   const [email, setEmail] = useState('');
@@ -69,6 +88,7 @@ export const LoginScreen: React.FC = () => {
     }
   };
   const field = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-100';
+  if (welcome) return <WelcomeSplash onDone={() => setWelcome(false)} />;
   return (
     <div className="min-h-screen grid lg:grid-cols-[1.1fr_1fr] bg-[#fcf8fa]">
       <div
@@ -92,7 +112,7 @@ export const LoginScreen: React.FC = () => {
             <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">{signup ? t('Tạo tài khoản', 'Create account') : t('Đăng nhập', 'Sign in')}</h1>
             {expired && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">{t('Phiên đăng nhập đã hết hạn.', 'Your session has expired.')}</p>}
             <form onSubmit={submit} className="space-y-3">
-              <input className={field} type="email" autoComplete="username" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <input className={field} type={signup ? 'email' : 'text'} autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder={signup ? 'Email' : t('Email hoặc tên tài khoản (vd: demo)', 'Email or username (e.g. demo)')} value={email} onChange={(e) => setEmail(e.target.value)} required />
               <input className={field} type="password" autoComplete={signup ? 'new-password' : 'current-password'} placeholder={signup ? t('Mật khẩu (từ 8 ký tự)', 'Password (8+ characters)') : t('Mật khẩu', 'Password')} value={password} onChange={(e) => setPassword(e.target.value)} required />
               {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
               <button type="submit" disabled={busy || !email || !password} className="login-btn flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition-transform disabled:opacity-50">

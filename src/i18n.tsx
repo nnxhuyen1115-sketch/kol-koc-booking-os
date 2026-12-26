@@ -4,7 +4,8 @@
  *   - Ngoài component (hằng số, hàm tiện ích): tt('Tiếng Việt', 'English')
  * Đổi ngôn ngữ sẽ dựng lại toàn bộ cây giao diện (key theo lang) nên cả hai cách đều cập nhật ngay.
  */
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { startDomTranslator } from './i18nDom';
 
 export type Lang = 'vi' | 'en';
 const KEY = 'cf.lang';
@@ -45,6 +46,8 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLangState(l);
   }, []);
   const value = useMemo<Ctx>(() => ({ lang, setLang, t: (vi, en) => (lang === 'en' ? en : vi) }), [lang, setLang]);
+  // Tiếng Anh: dịch nốt các chuỗi cố định chưa có cặp t()/tt() bằng từ điển (src/i18nDict.ts).
+  useEffect(() => (lang === 'en' ? startDomTranslator() : undefined), [lang]);
   // key theo ngôn ngữ: dựng lại cây để mọi chuỗi (kể cả gọi qua tt()) lấy đúng ngôn ngữ.
   return (
     <I18nContext.Provider value={value}>

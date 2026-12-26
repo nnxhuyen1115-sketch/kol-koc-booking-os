@@ -734,3 +734,52 @@ test('Admin hệ thống xin vào công ty thì vào thẳng, không cần duy�
     await s.close();
   }
 });
+
+test('tên tài khoản: đặt qua quản trị, đăng nhập bằng tên hoặc email (không phân biệt hoa thường), không trùng, sai định dạng bị từ chối', async () => {
+  const s = await start();
+  try {
+    createOnboardingStore(s.db).grantAdmin(s.users.owner.email);
+    const call = (who: 'owner' | 'viewer', body: Record<string, unknown>) => s.call(who, 'POST', '/api/fw/admin/users/password', body);
+    assert.equal((await call('viewer', { email: 'demo@x.test', password: 'Abc123456', username: 'demo' })).status, 403);
+    assert.equal((await call('owner', { email: 'demo@x.test', password: 'Abc123456', username: 'demo' })).status, 200);
+    const login = (identifier: string, password: string) => fetch(s.base + '/api/fw/auth/password', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: identifier, password }) });
+    assert.equal((await login('demo', 'Abc123456')).status, 200);
+    assert.equal((await login('  DEMO ', 'Abc123456')).status, 200, 'không phân biệt hoa thường');
+    assert.equal((await login('demo@x.test', 'Abc123456')).status, 200, 'vẫn đăng nhập bằng email được');
+    assert.equal((await login('demo', 'sai-mat-khau')).status, 401);
+    assert.equal((await login('khong-co', 'Abc123456')).status, 401);
+    assert.equal((await call('owner', { email: 'other@x.test', password: 'Abc123456', username: 'demo' })).status, 400, 'trùng tên');
+    assert.equal((await call('owner', { email: 'other@x.test', password: 'Abc123456', username: 'a b' })).status, 400, 'sai định dạng');
+    assert.equal((await call('owner', { email: 'other@x.test', password: 'Abc123456', username: 'x@y' })).status, 400, 'không cho chứa @');
+  } finally {
+    await s.close();
+  }
+});
+
+test('QR xem thử: mã đúng mở phiên chỉ-xem; mã sai/đã thu hồi/tài khoản bị nâng quyền hoặc là admin thì bị từ chối', async () => {
+  const s = await start();
+  try {
+    const crypto = await import('node:crypto');
+    const hash = (t: string) => crypto.createHash('sha256').update(t).digest('hex');
+    const token = 'demo-token-demo-token-demo-token-1234';
+    const link = (t: string) => fetch(s.base + '/api/fw/demo/enter?t=' + encodeURIComponent(t), { redirect: 'manual' });
+    s.db.prepare('INSERT INTO demo_links (token_hash, user_id, created_at) VALUES (?, ?, ?)').run(hash(token), s.users.viewer.userId, new Date().toISOString());
+    const ok = await link(token);
+    assert.equal(ok.status, 302);
+    assert.match(ok.headers.get('location') ?? '', /hello=1/, 'sau khi quét phải hiện màn chào');
+    const cookie = (ok.headers.get('set-cookie') ?? '').split(';')[0];
+    const me = await (await fetch(s.base + '/api/fw/me', { headers: { cookie } })).json() as { user: { email: string } };
+    assert.equal(me.user.email, s.users.viewer.email);
+    assert.equal((await fetch(s.base + `/api/fw/tenants/acme/campaigns`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: '{}' })).status, 403, 'phiên QR không ghi được');
+    assert.equal((await link('mã-sai-mã-sai-mã-sai-mã-sai-1234')).status, 403);
+    assert.equal((await link('x')).status, 403);
+    s.db.prepare('UPDATE memberships SET roles = ? WHERE user_id = ?').run(JSON.stringify(['viewer', 'approver']), s.users.viewer.userId);
+    assert.equal((await link(token)).status, 403, 'bị nâng quyền thì mã không còn dùng được');
+    s.db.prepare('UPDATE memberships SET roles = ? WHERE user_id = ?').run(JSON.stringify(['viewer']), s.users.viewer.userId);
+    assert.equal((await link(token)).status, 302);
+    s.db.prepare('UPDATE demo_links SET revoked_at = ?').run(new Date().toISOString());
+    assert.equal((await link(token)).status, 403, 'đã thu hồi');
+  } finally {
+    await s.close();
+  }
+});

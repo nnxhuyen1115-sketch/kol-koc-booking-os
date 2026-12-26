@@ -165,6 +165,8 @@ export const AIAgentCenterPage: React.FC<AIAgentCenterPageProps> = ({ activeComp
   const [kind, setKind] = useState<ReportKind>('week');
   const [shift, setShift] = useState(0);
   const [exportMsg, setExportMsg] = useState('');
+  const [preview, setPreview] = useState<null | 'excel' | 'word'>(null);
+  const [exporting, setExporting] = useState(false);
 
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = [];
@@ -196,19 +198,23 @@ export const AIAgentCenterPage: React.FC<AIAgentCenterPageProps> = ({ activeComp
   const exportExcel = async () => {
     setExportMsg('');
     try {
-      const XLSX = await import('xlsx');
-      const wb = XLSX.utils.book_new();
-      for (const sh of reportSheets(report, bookings, new Date())) {
-        const ws = XLSX.utils.aoa_to_sheet(sh.rows);
-        const widths: number[] = [];
-        for (const r of sh.rows) r.forEach((c, i) => { widths[i] = Math.max(widths[i] ?? 8, Math.min(48, String(c).length + 2)); });
-        ws['!cols'] = widths.map((wch) => ({ wch }));
-        XLSX.utils.book_append_sheet(wb, ws, sh.name.slice(0, 31));
-      }
-      XLSX.writeFile(wb, reportFileName(report.period));
+      const { exportReportExcel } = await import('../services/bookingReportExcel');
+      await exportReportExcel(report, bookings);
       setExportMsg(tt(`Đã tải ${reportFileName(report.period)}`, `Downloaded ${reportFileName(report.period)}`));
     } catch (e) {
       setExportMsg(tt('Không xuất được file. Thử lại.', 'Could not export the file. Please try again.'));
+      console.error(e);
+    }
+  };
+
+  const exportWord = async () => {
+    setExportMsg('');
+    try {
+      const { exportReportDoc } = await import('../services/bookingReportDoc');
+      const name = await exportReportDoc(report, bookings, activeCompany.name);
+      setExportMsg(tt(`Đã tải ${name}`, `Downloaded ${name}`));
+    } catch (e) {
+      setExportMsg(tt('Không xuất được file Word. Thử lại.', 'Could not export the Word file. Please try again.'));
       console.error(e);
     }
   };
@@ -380,9 +386,66 @@ export const AIAgentCenterPage: React.FC<AIAgentCenterPageProps> = ({ activeComp
                 {shift !== 0 && <button onClick={() => setShift(0)} className="ml-1 text-xs font-semibold text-rose-600 hover:underline">{kind === 'week' ? tt('Tuần này', 'This week') : tt('Tháng này', 'This month')}</button>}
               </div>
             </div>
-            <button onClick={exportExcel} className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-rose-700"><Download className="h-3.5 w-3.5" /> {tt('Tải báo cáo Excel', 'Download Excel report')}</button>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => setPreview('excel')} className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-rose-700"><Download className="h-3.5 w-3.5" /> {tt('Xem trước & tải Excel', 'Preview & download Excel')}</button>
+              <button onClick={() => setPreview('word')} className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-4 py-2 text-xs font-semibold text-rose-700 shadow-sm hover:bg-rose-50"><Download className="h-3.5 w-3.5" /> {tt('Xem trước & tải Word', 'Preview & download Word')}</button>
+            </div>
           </div>
           {exportMsg && <p className="text-xs text-slate-500">{exportMsg}</p>}
+          {preview && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true" onClick={() => !exporting && setPreview(null)}>
+              <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+                <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">{tt('Xem trước báo cáo', 'Report preview')}</h2>
+                    <p className="text-xs text-slate-500">{kind === 'week' ? tt('Báo cáo tuần', 'Weekly report') : tt('Báo cáo tháng', 'Monthly report')} · {report.period.label} · {activeCompany.name}</p>
+                  </div>
+                  <div className="inline-flex shrink-0 rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+                    {(['excel', 'word'] as const).map((k) => <button key={k} onClick={() => setPreview(k)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${preview === k ? 'bg-rose-600 text-white' : 'text-slate-600 hover:bg-white'}`}>{k === 'excel' ? 'Excel (.xlsx)' : 'Word (.docx)'}</button>)}
+                  </div>
+                </div>
+                <div className="space-y-5 overflow-y-auto px-6 py-5 text-sm text-slate-700">
+                  <section>
+                    <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">{tt('Kết quả trong kỳ', 'Results this period')}</h3>
+                    <table className="w-full overflow-hidden rounded-xl border border-slate-200 text-xs">
+                      <thead className="bg-rose-600 text-white"><tr><th className="px-3 py-2 text-left">{tt('Chỉ số', 'Metric')}</th><th className="px-3 py-2">{report.period.label}</th><th className="px-3 py-2">{report.previous.label}</th><th className="px-3 py-2">{tt('Chênh lệch', 'Change')}</th></tr></thead>
+                      <tbody>
+                        {([[tt('Booking mới', 'New bookings'), report.now.created, report.before.created], [tt('Đã gửi hàng', 'Shipped'), report.now.shipped, report.before.shipped], [tt('KOC đã nhận hàng', 'Received'), report.now.received, report.before.received], [tt('Đã Air', 'Aired'), report.now.aired, report.before.aired], [tt('Đơn KOC sau 15 ngày', 'Orders after 15 days'), report.now.orders, report.before.orders]] as Array<[string, number, number]>).map(([label, a, b], i) => {
+                          const d = a - b;
+                          return <tr key={label} className={i % 2 ? 'bg-rose-50/40' : ''}><td className="px-3 py-1.5 font-medium">{label}</td><td className="px-3 py-1.5 text-center">{a}</td><td className="px-3 py-1.5 text-center">{b}</td><td className={`px-3 py-1.5 text-center font-bold ${d > 0 ? 'text-emerald-600' : d < 0 ? 'text-red-600' : 'text-slate-400'}`}>{d > 0 ? '+' : ''}{d}</td></tr>;
+                        })}
+                      </tbody>
+                    </table>
+                  </section>
+                  <section>
+                    <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">{tt('Nhận xét', 'Notes')}</h3>
+                    <ul className="space-y-1">{report.insights.map((t) => <li key={t} className="flex gap-2"><span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-rose-400" />{t}</li>)}</ul>
+                  </section>
+                  <section>
+                    <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">{tt('Việc tồn đọng', 'Open tasks')} · {report.open.total}</h3>
+                    <div className="mb-2 flex flex-wrap gap-2 text-xs font-semibold">
+                      <span className="rounded-full bg-red-50 px-2.5 py-1 text-red-700">{tt('Gấp', 'Urgent')}: {report.open.urgent}</span>
+                      <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-700">{tt('Ưu tiên cao', 'High')}: {report.open.high}</span>
+                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">{tt('Thường', 'Normal')}: {report.open.normal}</span>
+                    </div>
+                    <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 text-xs">
+                      {report.tasks.slice(0, 6).map((t, i) => <li key={i} className="flex items-center justify-between gap-3 px-3 py-2"><span className="min-w-0 truncate"><b>{t.creator}</b> · {t.title}</span><span className="shrink-0 text-slate-400">{t.owner}</span></li>)}
+                      {!report.tasks.length && <li className="px-3 py-2 text-slate-400">{tt('Không có việc tồn đọng.', 'No open tasks.')}</li>}
+                    </ul>
+                  </section>
+                  <p className="rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-500">
+                    {preview === 'excel'
+                      ? tt('File Excel gồm 7 sheet: tổng quan, biểu đồ, theo người phụ trách, theo sản phẩm, theo campaign, chi tiết booking và việc cần làm. In ra giấy A4 ngang.', 'The Excel file has 7 sheets: overview, charts, by owner, by product, by campaign, booking detail and tasks. Prints on landscape A4.')
+                      : tt('File Word gồm kết quả, nhận xét, việc tồn đọng, 5 biểu đồ và bảng chi tiết theo nhóm. In ra giấy A4 dọc.', 'The Word file has results, notes, open tasks, 5 charts and group detail tables. Prints on portrait A4.')}
+                  </p>
+                </div>
+                <div className="flex items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-6 py-3">
+                  <button disabled={exporting} onClick={() => setPreview(null)} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50">{tt('Quay lại', 'Back')}</button>
+                  <button disabled={exporting} onClick={async () => { setExporting(true); await (preview === 'excel' ? exportExcel() : exportWord()); setExporting(false); setPreview(null); }} className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-rose-700 disabled:opacity-60"><Download className="h-3.5 w-3.5" /> {exporting ? tt('Đang tạo file...', 'Creating file...') : tt('OK, tải về', 'OK, download')}</button>
+                </div>
+              </div>
+            </div>
+          )}
 
           <section className={`${card} space-y-2 p-5`}>
             <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900"><Sparkles className="h-4 w-4 text-rose-500" /> {tt('Nhận xét của AI Agent', 'AI agent notes')}</h2>

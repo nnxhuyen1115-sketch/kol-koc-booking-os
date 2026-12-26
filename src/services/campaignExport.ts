@@ -2,11 +2,11 @@ import type { Candidate } from '../framework/core/schema';
 
 /** File Excel theo dõi booking của một campaign: mỗi dòng một KOL/KOC đã duyệt (thuần, test được). */
 
-const STATUS_VI: Record<string, string> = {
+export const STATUS_VI: Record<string, string> = {
   pending: 'Chờ liên hệ', contacted: 'Đã liên hệ', replied: 'Đã phản hồi', confirmed: 'Đồng ý',
   no_response: 'Không trả lời', over_budget: 'Vượt ngân sách', declined: 'Từ chối'
 };
-const CHANNEL_VI: Record<string, string> = { zalo: 'Zalo', gmail: 'Gmail', tiktok: 'TikTok' };
+export const CHANNEL_VI: Record<string, string> = { zalo: 'Zalo', gmail: 'Gmail', tiktok: 'TikTok' };
 const DROP_VI: Record<string, string> = { no_response: 'Không trả lời', over_budget: 'Vượt ngân sách', declined: 'Từ chối' };
 
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '');

@@ -349,9 +349,7 @@ export const BookingCopilotDrawer: React.FC<BookingCopilotDrawerProps> = ({
         <div className="p-4 border-b border-rose-100/80 bg-gradient-to-r from-rose-50/90 via-purple-50/50 to-pink-50/80 shrink-0">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-rose-500 via-pink-500 to-purple-600 text-white flex items-center justify-center shadow-xs shadow-rose-300/50">
-                <Sparkles className="w-4 h-4" />
-              </div>
+              <img src="/mascot/flo-bot.png" alt="Flo" width={353} height={360} draggable={false} className="h-14 w-14 shrink-0 select-none object-contain drop-shadow-[0_4px_6px_rgba(190,24,93,0.25)]" />
               <div>
                 <div className="flex items-center gap-1.5">
                   <h2 className="text-sm font-bold text-slate-900 tracking-tight">
@@ -457,7 +455,7 @@ export const BookingCopilotDrawer: React.FC<BookingCopilotDrawerProps> = ({
                           : 'bg-white text-purple-600 border border-purple-200'
                       }`}
                     >
-                      {isUser ? <User className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
+                      {isUser ? <User className="w-3.5 h-3.5" /> : <img src="/mascot/flo-bot.png" alt="" draggable={false} className="h-6 w-6 object-contain" />}
                     </div>
 
                     {/* Bubble */}
@@ -503,7 +501,7 @@ export const BookingCopilotDrawer: React.FC<BookingCopilotDrawerProps> = ({
               {isTyping && (
                 <div className="flex items-start gap-2.5">
                   <div className="w-7 h-7 rounded-xl bg-white text-purple-600 border border-purple-200 flex items-center justify-center shrink-0 shadow-2xs">
-                    <Sparkles className="w-3.5 h-3.5 animate-spin" />
+                    <img src="/mascot/flo-bot.png" alt="" draggable={false} className="h-6 w-6 object-contain copilot-bot-img" />
                   </div>
                   <div className="bg-white border border-rose-100/90 rounded-2xl rounded-tl-xs px-3.5 py-2.5 text-xs shadow-2xs flex items-center gap-1.5 text-slate-400">
                     <span>Trợ lý AI đang phân tích dữ liệu</span>

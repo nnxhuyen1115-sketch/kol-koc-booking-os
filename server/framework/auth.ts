@@ -140,20 +140,21 @@ export const createFrameworkAuth = (
       ).run(userId, salt.toString('hex'), scrypt(password, salt).toString('hex'), now().toISOString());
     },
 
-    /** Đăng nhập bằng email + mật khẩu. Sai thì luôn báo chung một câu; khóa tạm sau 5 lần sai liên tiếp. */
-    loginWithPassword(email: string, password: string, ip = ''): { user: User; token: string; maxAgeSec: number } {
-      const key = `${String(email).trim().toLowerCase()}|${ip}`;
+    /** Đăng nhập bằng email hoặc tên tài khoản + mật khẩu. Sai thì luôn báo chung một câu; khóa tạm sau 5 lần sai liên tiếp. */
+    loginWithPassword(identifier: string, password: string, ip = ''): { user: User; token: string; maxAgeSec: number } {
+      const ident = String(identifier).trim().toLowerCase();
+      const key = `${ident}|${ip}`;
       const t = now().getTime();
       const f = fails.get(key);
       if (f && f.until > t && f.n >= 5) throw new LoginError('throttled', 'Đăng nhập sai nhiều lần. Thử lại sau 15 phút.');
       const bad = () => {
         const cur = fails.get(key);
         fails.set(key, { n: (cur && cur.until > t ? cur.n : 0) + 1, until: t + 15 * 60_000 });
-        return new LoginError('bad_credentials', 'Email hoặc mật khẩu chưa đúng.');
+        return new LoginError('bad_credentials', 'Tài khoản hoặc mật khẩu chưa đúng.');
       };
       const row = db
-        .prepare('SELECT p.user_id, p.salt, p.hash FROM user_passwords p JOIN users u ON u.user_id = p.user_id WHERE u.email = ?')
-        .get(String(email).trim()) as { user_id: string; salt: string; hash: string } | undefined;
+        .prepare(`SELECT p.user_id, p.salt, p.hash FROM user_passwords p JOIN users u ON u.user_id = p.user_id WHERE ${ident.includes('@') ? 'u.email' : 'u.username'} = ?`)
+        .get(ident) as { user_id: string; salt: string; hash: string } | undefined;
       const salt = row ? Buffer.from(row.salt, 'hex') : DUMMY;
       const got = scrypt(typeof password === 'string' ? password : '', salt);
       if (!row || !crypto.timingSafeEqual(got, Buffer.from(row.hash, 'hex'))) throw bad();

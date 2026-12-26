@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Download, Loader2, Play, RefreshCw } from 'lucide-react';
-import * as XLSX from 'xlsx';
 
-import { CAMPAIGN_EXPORT_COLUMNS, campaignExportFileName, campaignExportRows } from '../../services/campaignExport';
 
 import { blockMessage, buildBoard } from '../../services/bookingBoard';
 import { tt } from '../../i18n';
@@ -27,12 +25,13 @@ export const BookingView: React.FC<{ U: string; isApprover: boolean; canWrite: b
   const contacted = st.candidates.filter((x) => x.status !== 'pending').length;
   const needHuman = st.candidates.filter((x) => x.needsHuman);
   const blocks = Object.entries(b?.channelBlocks ?? {});
-  const exportExcel = () => {
-    const sheet = XLSX.utils.json_to_sheet(campaignExportRows(st.candidates), { header: [...CAMPAIGN_EXPORT_COLUMNS] });
-    sheet['!cols'] = CAMPAIGN_EXPORT_COLUMNS.map((h) => ({ wch: h === 'Phản hồi gần nhất' ? 40 : h === 'Tên' || h === 'Link TikTok' ? 28 : 14 }));
-    const book = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(book, sheet, 'Booking');
-    XLSX.writeFile(book, campaignExportFileName(st.campaign.name));
+  const exportExcel = async () => {
+    try {
+      const { exportCampaignExcel } = await import('../../services/campaignExcel');
+      await exportCampaignExcel(st.candidates, st.campaign.name, st.campaign.targetConfirmed ?? null);
+    } catch (e) {
+      console.error(e);
+    }
   };
   const pctDone = st.campaign.targetConfirmed ? Math.min(100, Math.round((confirmed / st.campaign.targetConfirmed) * 100)) : 0;
   const Card: React.FC<{ x: BookingStatus['candidates'][number] }> = ({ x }) => (

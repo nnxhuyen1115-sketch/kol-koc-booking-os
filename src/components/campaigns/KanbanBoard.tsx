@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Creator, CreatorStatus } from '../../types';
 import { KANBAN_COLUMNS } from '../../data/mockData';
 import { AIScoreBadge } from '../common/AIScoreBadge';
@@ -18,6 +18,15 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const [activeMenuCreatorId, setActiveMenuCreatorId] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
   const [draggingCreatorId, setDraggingCreatorId] = useState<string | null>(null);
+
+  // Mở bảng thì cuộn tới cột đầu tiên có creator, khỏi thấy cả màn hình trống.
+  const boardRef = useRef<HTMLDivElement>(null);
+  const firstFilled = KANBAN_COLUMNS.findIndex((col) => creators.some((c) => c.status === col.id));
+  useEffect(() => {
+    const el = boardRef.current;
+    const col = firstFilled > 0 ? (el?.firstElementChild?.children[firstFilled] as HTMLElement | undefined) : undefined;
+    if (el && col) el.scrollLeft = Math.max(0, col.offsetLeft - 12);
+  }, [firstFilled]);
 
   // Group creators by status
   const getCreatorsByColumn = (status: CreatorStatus) => {
@@ -56,7 +65,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   };
 
   return (
-    <div className="overflow-x-auto pb-4 pt-1 select-none">
+    <div ref={boardRef} className="overflow-x-auto pb-4 pt-1 select-none">
       <div className="flex gap-3 min-w-max">
         {KANBAN_COLUMNS.map((col) => {
           const colCreators = getCreatorsByColumn(col.id);
@@ -72,7 +81,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                 if (dragOverColumn === col.id) setDragOverColumn(null);
               }}
               onDrop={(e) => handleDrop(e, col.id)}
-              className={`w-72 rounded-2xl p-3 flex flex-col shrink-0 border transition-all ${
+              className={`${colCreators.length === 0 && !draggingCreatorId ? 'w-44' : 'w-72'} rounded-2xl p-3 flex flex-col shrink-0 border transition-all ${
                 isOver
                   ? 'bg-indigo-50/80 border-indigo-300 ring-2 ring-indigo-200 shadow-md'
                   : 'bg-slate-100/70 border-slate-200/70'
@@ -93,7 +102,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               {/* Creator Cards List in this Column */}
               <div className="space-y-2 flex-1 overflow-y-auto max-h-[calc(100vh-270px)] pr-1 min-h-[140px]">
                 {colCreators.length === 0 ? (
-                  <div className="py-8 text-center text-slate-400 text-xs italic border-2 border-dashed border-slate-200/80 rounded-xl">
+                  <div className="py-8 px-2 text-center text-slate-400 text-xs italic border-2 border-dashed border-slate-200/80 rounded-xl">
                     Kéo thả KOC vào đây
                   </div>
                 ) : (

@@ -334,13 +334,18 @@ export const BookingOperationsPage: React.FC<BookingOperationsPageProps> = ({
     onUpdateBookings(updated);
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     if (!filteredBookings.length) {
       onShowToast('Không có booking để xuất', 'Bộ lọc hiện tại không có dòng nào.', 'info');
       return;
     }
-    exportBookingsToExcel(filteredBookings, activeCompany.name);
-    onShowToast('Đã xuất Excel', `${filteredBookings.length} booking${filteredBookings.length < bookings.length ? ' (theo bộ lọc đang chọn)' : ''}.`, 'success');
+    try {
+      await exportBookingsToExcel(filteredBookings, activeCompany.name);
+      onShowToast('Đã xuất Excel', `${filteredBookings.length} booking${filteredBookings.length < bookings.length ? ' (theo bộ lọc đang chọn)' : ''}, có biểu đồ và màu theo trạng thái.`, 'success');
+    } catch (e) {
+      console.error(e);
+      onShowToast('Không xuất được file Excel', 'Vui lòng thử lại.', 'error');
+    }
   };
 
   const handleClearBookings = () => {

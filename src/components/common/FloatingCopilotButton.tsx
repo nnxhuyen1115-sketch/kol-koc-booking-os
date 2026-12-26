@@ -1,5 +1,4 @@
 import React from 'react';
-import { Sparkles } from 'lucide-react';
 
 interface FloatingCopilotButtonProps {
   onClick: () => void;
@@ -15,18 +14,18 @@ export const FloatingCopilotButton: React.FC<FloatingCopilotButtonProps> = ({
   if (isOpen) return null;
 
   return (
-    <div className="fixed bottom-28 right-4 z-40">
+    <div className="fixed bottom-24 right-3 z-40">
       <button
         type="button"
         onClick={onClick}
-        className="relative flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-violet-500 bg-violet-600 text-white shadow-lg shadow-violet-200/70 transition-all duration-200 hover:-translate-y-0.5 hover:bg-violet-700 hover:shadow-xl active:translate-y-0 active:scale-95 sm:h-12 sm:w-12"
+        className="copilot-bot group relative flex h-24 w-24 cursor-pointer items-center justify-center rounded-full transition-transform duration-200 hover:-translate-y-1 hover:scale-105 active:scale-95 sm:h-28 sm:w-28"
         aria-label="Mở Trợ lý AI"
         title="Trợ lý AI"
       >
-        <Sparkles className="h-5 w-5 text-white" />
+        <img src="/mascot/flo-bot.png" alt="" width={353} height={360} draggable={false} className="copilot-bot-img pointer-events-none h-full w-full select-none object-contain drop-shadow-[0_10px_14px_rgba(190,24,93,0.28)]" />
 
         {unreadCount > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-300 ring-2 ring-white" />
+          <span className="absolute right-3 top-3 h-3 w-3 rounded-full bg-amber-300 ring-2 ring-white" />
         )}
       </button>
     </div>

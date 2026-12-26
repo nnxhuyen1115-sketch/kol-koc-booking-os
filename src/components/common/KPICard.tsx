@@ -41,6 +41,16 @@ export const KPICard: React.FC<KPICardProps> = ({
             ? 'border-t-orange-400'
             : 'border-t-amber-400';
 
+  const tone =
+    title.includes('Creator') ? ['bg-pink-50', 'text-pink-600']
+    : title.includes('vận đơn') ? ['bg-sky-50', 'text-sky-600']
+    : title.includes('Air') ? ['bg-emerald-50', 'text-emerald-600']
+    : title.includes('Code Ads') ? ['bg-indigo-50', 'text-indigo-600']
+    : title.includes('Leader') ? ['bg-teal-50', 'text-teal-600']
+    : title.includes('thương mại') ? ['bg-orange-50', 'text-orange-600']
+    : title.includes('Tổng') ? ['bg-slate-100', 'text-slate-600']
+    : ['bg-rose-50', 'text-rose-600'];
+
   return (
     <div
       id={id}
@@ -60,8 +70,8 @@ export const KPICard: React.FC<KPICardProps> = ({
             </span>
           )}
         </div>
-        <div className={`p-2 rounded-xl bg-rose-50 shrink-0 mt-0.5`}>
-          <Icon className={`w-4 h-4 text-rose-600`} />
+        <div className={`p-2 rounded-xl shrink-0 mt-0.5 ${tone[0]}`}>
+          <Icon className={`w-4 h-4 ${tone[1]}`} />
         </div>
       </div>
 

@@ -41,6 +41,7 @@ export const LoginHero: React.FC = () => {
 
   return (
     <div className="login-glass login-rise relative w-full max-w-[430px] rounded-2xl p-5" style={{ animationDelay: '.25s' }}>
+      <img src="/mascot/flo-laptop.png" alt="Flo" width={900} height={632} draggable={false} className="login-float pointer-events-none absolute -right-9 bottom-[calc(100%-22px)] h-auto w-[170px] select-none drop-shadow-xl" />
       <div className="flex items-center justify-between text-xs">
         <span className="inline-flex items-center gap-1.5 font-semibold text-white"><Sparkles className="h-3.5 w-3.5 text-amber-200" /> {tt('Agent đang làm việc', 'Agent at work')}</span>
         <span className="inline-flex items-center gap-1.5 text-white/70"><span className="login-pulse h-2 w-2 rounded-full bg-emerald-300" /> live</span>

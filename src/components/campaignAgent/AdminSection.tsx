@@ -86,7 +86,7 @@ export const AdminPanel: React.FC<{ toast: Toast; onChanged: () => void }> = ({ 
     }
   };
   const pending = requests.filter((r) => r.status === 'pending');
-  const [acc, setAcc] = useState({ email: '', name: '', password: '' });
+  const [acc, setAcc] = useState({ email: '', name: '', username: '', password: '' });
   const accOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(acc.email.trim()) && acc.password.length >= 8;
   return (
     <div className="space-y-4">
@@ -96,8 +96,9 @@ export const AdminPanel: React.FC<{ toast: Toast; onChanged: () => void }> = ({ 
         <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
           <input className={input} type="email" placeholder="Email" value={acc.email} onChange={(e) => setAcc({ ...acc, email: e.target.value })} />
           <input className={input} placeholder={tt('Tên hiển thị (tùy chọn)', 'Display name (optional)')} value={acc.name} onChange={(e) => setAcc({ ...acc, name: e.target.value })} />
+          <input className={input} autoCapitalize="none" placeholder={tt('Tên tài khoản để đăng nhập, vd: demo (tùy chọn)', 'Sign-in username, e.g. demo (optional)')} value={acc.username} onChange={(e) => setAcc({ ...acc, username: e.target.value })} />
           <input className={input} type="password" autoComplete="new-password" placeholder={tt('Mật khẩu (từ 8 ký tự)', 'Password (8+ characters)')} value={acc.password} onChange={(e) => setAcc({ ...acc, password: e.target.value })} />
-          <button className={primary} disabled={busy || !accOk} onClick={() => act(() => post('/api/fw/admin/users/password', { email: acc.email.trim(), name: acc.name, password: acc.password }).then(() => setAcc({ email: '', name: '', password: '' })), tt('Đã lưu tài khoản', 'Account saved'))}>{tt('Lưu', 'Save')}</button>
+          <button className={primary} disabled={busy || !accOk} onClick={() => act(() => post('/api/fw/admin/users/password', { email: acc.email.trim(), name: acc.name, username: acc.username.trim(), password: acc.password }).then(() => setAcc({ email: '', name: '', username: '', password: '' })), tt('Đã lưu tài khoản', 'Account saved'))}>{tt('Lưu', 'Save')}</button>
         </div>
       </section>
       <section className={card}>

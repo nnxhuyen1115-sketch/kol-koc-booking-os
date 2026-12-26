@@ -173,3 +173,23 @@ body {
 .login-btn:not(:disabled):hover { transform: translateY(-1px); }
 @keyframes login-sweep { to { left: 130%; } }
 @media (prefers-reduced-motion: reduce) { .login-shimmer, .login-pulse, .login-fade, .login-pop, .login-row, .login-ring, .login-card-wrap::before, .login-btn::after { animation: none !important; } .login-shimmer { color: #fff; background: none; } }
+
+/* Linh vật Flo nhấp nhô nhẹ ở trang đăng nhập */
+@keyframes login-float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-7px) rotate(2deg); } }
+.login-float { animation: login-float 3.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .login-float { animation: none; } }
+
+/* Màn chào 2 giây trước trang đăng nhập */
+.welcome-splash { background: radial-gradient(ellipse at 50% 35%, #fff5f9 0%, #fde3ee 55%, #f9c9dd 100%); transition: opacity .35s ease; }
+.welcome-splash.welcome-out { opacity: 0; }
+@keyframes welcome-pop { 0% { opacity: 0; transform: scale(.7) translateY(20px); } 60% { opacity: 1; transform: scale(1.06); } 100% { opacity: 1; transform: none; } }
+@keyframes welcome-bob { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-10px) rotate(1.5deg); } }
+@keyframes welcome-fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.welcome-flo { animation: welcome-pop .65s cubic-bezier(.2,.8,.3,1) both, welcome-bob 1.8s ease-in-out .65s infinite; filter: drop-shadow(0 14px 24px rgba(190, 24, 93, .18)); }
+.welcome-text { animation: welcome-fade-up .5s ease .35s both; }
+@media (prefers-reduced-motion: reduce) { .welcome-flo, .welcome-text { animation: none !important; } .welcome-splash { transition: none; } }
+
+/* Nút trợ lý AI: bạch tuộc lơ lửng nhẹ */
+@keyframes copilot-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+.copilot-bot-img { animation: copilot-bob 2.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .copilot-bot-img { animation: none !important; } }

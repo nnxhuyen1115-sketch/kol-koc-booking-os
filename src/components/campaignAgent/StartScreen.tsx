@@ -114,11 +114,10 @@ export const StartScreen: React.FC<StartScreenProps> = ({ tenantId, products, on
               className={field}
               value={adding ? ADD_PRODUCT : productId}
               onChange={(e) => (e.target.value === ADD_PRODUCT ? setAdding(true) : (setAdding(false), setProductId(e.target.value)))}
-              disabled={!canWrite}
             >
               <option value="">{products.length ? tt('Chọn sản phẩm…', 'Choose a product…') : tt('Chưa có sản phẩm', 'No products yet')}</option>
               {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              <option value={ADD_PRODUCT}>{tt('+ Thêm sản phẩm mới', '+ Add a new product')}</option>
+              {canWrite && <option value={ADD_PRODUCT}>{tt('+ Thêm sản phẩm mới', '+ Add a new product')}</option>}
             </select>
             <span className="block min-h-[1rem] text-[11px] text-slate-400">{product ? [product.category, product.price ? `${product.price.toLocaleString(locale())}đ` : null].filter(Boolean).join(' • ') : ''}</span>
             {linkOf(product) && <a href={linkOf(product)} target="_blank" rel="noreferrer noopener" className="block truncate text-[11px] font-semibold text-rose-600 hover:underline">{tt('Xem trang sản phẩm ↗', 'View product page ↗')}</a>}
@@ -146,11 +145,11 @@ export const StartScreen: React.FC<StartScreenProps> = ({ tenantId, products, on
         )}
 
         <div className="space-y-2">
-          <button className={`${primary} w-full sm:w-auto`} disabled={!canWrite || !product || !month} onClick={() => product && onSuggest(month, product)}>
+          <button className={`${primary} w-full sm:w-auto`} disabled={!product || !month} onClick={() => product && onSuggest(month, product)}>
             <Sparkles className="h-4 w-4" /> {tt('Gợi ý hướng booking', 'Suggest booking directions')}
           </button>
-          {!canWrite && <p className="text-xs text-slate-400">{tt('Bạn đang ở vai trò chỉ xem nên chưa tạo được đề xuất.', 'You have view-only access, so you cannot create suggestions.')}</p>}
-          {canWrite && !product && <p className="text-xs text-slate-400">{tt('Chọn một sản phẩm để bắt đầu.', 'Choose a product to get started.')}</p>}
+          {!canWrite && <p className="text-xs text-slate-400">{tt('Bạn đang ở vai trò chỉ xem: xem được các gợi ý hướng booking nhưng chưa tạo được campaign.', 'You have view-only access: you can browse booking suggestions but cannot create a campaign.')}</p>}
+          {!product && <p className="text-xs text-slate-400">{tt('Chọn một sản phẩm để bắt đầu.', 'Choose a product to get started.')}</p>}
         </div>
       </section>
 

@@ -7,7 +7,7 @@ export type Db = DatabaseSync;
  * Không bảng nào trong danh sách này được chứa dữ liệu nghiệp vụ. Test schema kiểm tra điều này.
  */
 /** Bảng mức nền tảng (chưa/không thuộc tenant): danh tính, quản trị nền tảng, yêu cầu tạo công ty. */
-export const GLOBAL_IDENTITY_TABLES = ['users', 'login_sessions', 'platform_admins', 'tenant_requests', 'user_passwords'] as const;
+export const GLOBAL_IDENTITY_TABLES = ['users', 'login_sessions', 'platform_admins', 'tenant_requests', 'user_passwords', 'demo_links'] as const;
 
 /** Mỗi phần tử là một migration; chỉ thêm vào cuối, không sửa migration đã chạy. */
 const MIGRATIONS: string[] = [
@@ -329,6 +329,20 @@ const MIGRATIONS: string[] = [
   // 12: quản trị nền tảng có thể chặn (kick) một người ra khỏi toàn hệ thống.
   `
   ALTER TABLE users ADD COLUMN blocked_at TEXT;
+  `,
+  // 13: tên tài khoản (không cần email) để đăng nhập bằng mật khẩu; viết thường, không trùng nhau.
+  `
+  ALTER TABLE users ADD COLUMN username TEXT;
+  CREATE UNIQUE INDEX users_username_uq ON users (username) WHERE username IS NOT NULL;
+  `,
+  // 14: liên kết/QR xem thử: quét là vào thẳng một tài khoản chỉ-xem. Chỉ lưu băm của mã; thu hồi bằng revoked_at.
+  `
+  CREATE TABLE demo_links (
+    token_hash TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users(user_id),
+    created_at TEXT NOT NULL,
+    revoked_at TEXT
+  );
   `
 ];
 

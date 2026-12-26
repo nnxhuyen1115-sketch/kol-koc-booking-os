@@ -122,6 +122,15 @@ export const createPlatformStore = (db: Db) => ({
       | undefined;
     return r ? { userId: String(r.user_id), email: String(r.email), name: (r.name as string | null) ?? null } : null;
   },
+  /** Đặt tên tài khoản để đăng nhập bằng mật khẩu (3–32 ký tự a-z, 0-9, . _ -; không trùng). */
+  setUsername(userId: string, username: string) {
+    const u = username.trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(u)) throw new Error('Tên tài khoản gồm 3–32 ký tự a-z, 0-9, dấu chấm, gạch dưới hoặc gạch ngang.');
+    const taken = db.prepare('SELECT user_id FROM users WHERE username = ? AND user_id <> ?').get(u, userId);
+    if (taken) throw new Error('Tên tài khoản này đã có người dùng.');
+    db.prepare('UPDATE users SET username = ? WHERE user_id = ?').run(u, userId);
+    return u;
+  },
   isBlocked(userId: string): boolean {
     return Boolean((db.prepare('SELECT blocked_at FROM users WHERE user_id = ?').get(userId) as { blocked_at: string | null } | undefined)?.blocked_at);
   },

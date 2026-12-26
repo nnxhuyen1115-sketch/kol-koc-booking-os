@@ -124,6 +124,32 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
   };
   app.get('/api/fw/auth/callback', handleLoginCallback);
 
+  /**
+   * Quét QR xem thử: mã trong liên kết khớp một dòng demo_links chưa thu hồi thì mở phiên cho tài khoản đó.
+   * Chỉ cho vào nếu tài khoản KHÔNG có quyền nào ngoài viewer (kể cả bị nâng quyền sau đó) và không phải quản trị nền tảng.
+   */
+  const demoHits = new Map<string, number[]>();
+  app.get('/api/fw/demo/enter', (req: FrameworkRequest, res) => {
+    const nowMs = Date.now();
+    const hits = (demoHits.get(req.ip ?? '') ?? []).filter((t) => nowMs - t < 60_000);
+    if (hits.length >= 20) return res.status(429).send('Thử lại sau ít phút.');
+    demoHits.set(req.ip ?? '', [...hits, nowMs]);
+    const deny = () => res.status(403).send('Liên kết xem thử không còn hiệu lực.');
+    try {
+      const t = typeof req.query.t === 'string' ? req.query.t : '';
+      if (t.length < 20 || t.length > 200) return deny();
+      const row = db.prepare('SELECT user_id FROM demo_links WHERE token_hash = ? AND revoked_at IS NULL').get(crypto.createHash('sha256').update(t).digest('hex')) as { user_id: string } | undefined;
+      if (!row || platform.isBlocked(row.user_id) || onboarding.isAdmin(row.user_id)) return deny();
+      const members = db.prepare('SELECT roles FROM memberships WHERE user_id = ?').all(row.user_id) as Array<{ roles: string }>;
+      if (!members.length || members.some((m) => (JSON.parse(m.roles) as string[]).some((r) => r !== 'viewer'))) return deny();
+      const { token, maxAgeSec } = auth.createSession(row.user_id);
+      setSessionCookie(res, token, maxAgeSec, secure);
+      res.redirect('/?view=dashboard&hello=1');
+    } catch (e) {
+      sendError(res, e);
+    }
+  });
+
   app.post('/api/fw/auth/password', (req: FrameworkRequest, res) => {
     if (!req.is('application/json')) return res.status(415).json({ message: 'Yêu cầu phải là JSON.' });
     try {
@@ -173,9 +199,11 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ message: 'Email chưa đúng.' });
       const user = platform.upsertUser(email, typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim() : null);
       auth.setPassword(user.userId, String(req.body?.password ?? ''));
-      res.json({ ok: true, email: user.email });
+      const username = typeof req.body?.username === 'string' && req.body.username.trim() ? platform.setUsername(user.userId, req.body.username) : null;
+      res.json({ ok: true, email: user.email, username });
     } catch (e) {
       if (e instanceof LoginError) return res.status(400).json({ message: e.message });
+      if (e instanceof Error && /tên tài khoản/i.test(e.message)) return res.status(400).json({ message: e.message });
       sendError(res, e);
     }
   });
