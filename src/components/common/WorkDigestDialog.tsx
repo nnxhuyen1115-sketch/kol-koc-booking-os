@@ -21,7 +21,7 @@ const todayKey = () => new Date().toISOString().slice(0, 10);
  */
 export const WorkDigestDialog: React.FC<Props> = ({ bookings, userName, scope, onGo }) => {
   const [open, setOpen] = useState(false);
-  // Quét QR xem thử (có ?hello=1): luôn nhắc, không phụ thuộc đã xem hôm nay chưa.
+  // Quét QR DEMO (có ?hello=1): luôn nhắc, không phụ thuộc đã xem hôm nay chưa.
   const [fromQr] = useState(() => new URLSearchParams(window.location.search).get('hello') === '1');
   const [shown, setShown] = useState(false);
   const tasks = useMemo(() => buildBookingTasks(bookings, new Date()).filter((t) => !t.hidden).sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || (b.days ?? 0) - (a.days ?? 0)), [bookings]);

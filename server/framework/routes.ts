@@ -125,7 +125,7 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
   app.get('/api/fw/auth/callback', handleLoginCallback);
 
   /**
-   * Quét QR xem thử: mã trong liên kết khớp một dòng demo_links chưa thu hồi thì mở phiên cho tài khoản đó.
+   * Quét QR DEMO: mã trong liên kết khớp một dòng demo_links chưa thu hồi thì mở phiên cho tài khoản đó.
    * Chỉ cho vào nếu tài khoản KHÔNG có quyền nào ngoài viewer (kể cả bị nâng quyền sau đó) và không phải quản trị nền tảng.
    */
   const demoHits = new Map<string, number[]>();
@@ -134,7 +134,7 @@ export const registerFrameworkRoutes = (app: Express, runtime: FrameworkRuntime,
     const hits = (demoHits.get(req.ip ?? '') ?? []).filter((t) => nowMs - t < 60_000);
     if (hits.length >= 20) return res.status(429).send('Thử lại sau ít phút.');
     demoHits.set(req.ip ?? '', [...hits, nowMs]);
-    const deny = () => res.status(403).send('Liên kết xem thử không còn hiệu lực.');
+    const deny = () => res.status(403).send('Liên kết DEMO không còn hiệu lực.');
     try {
       const t = typeof req.query.t === 'string' ? req.query.t : '';
       if (t.length < 20 || t.length > 200) return deny();

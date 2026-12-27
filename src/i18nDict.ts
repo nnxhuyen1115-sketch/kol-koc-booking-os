@@ -57,7 +57,7 @@ export const EN: Record<string, string> = {
   // ---- Settings ----
   'Cài Đặt Workspace & Bảo Mật': 'Workspace Settings & Security', 'Quản lý thông tin workspace': 'Manage workspace information', ', cơ chế phê duyệt thành viên và bảo vệ dữ liệu hợp đồng KOC': ', member approval and protection of KOC contract data',
   'Kho dữ liệu riêng': 'Private data vault', 'Thành viên & Quyền hạn': 'Members & Permissions', 'Thông tin Workspace': 'Workspace information', 'Kết nối Kênh Tiếp Cận': 'Outreach channel connections', 'Thành viên': 'Members',
-  'Admin hệ thống': 'System Admin', 'Tài khoản xem thử': 'Demo viewer account', 'Chủ công ty': 'Company owner', 'Người duyệt': 'Approver', 'Người xem': 'Viewer',
+  'Admin hệ thống': 'System Admin', 'DEMO': 'DEMO', 'Chủ công ty': 'Company owner', 'Người duyệt': 'Approver', 'Người xem': 'Viewer',
   'Chủ công ty: toàn quyền, quản lý thành viên. Người duyệt: sửa dữ liệu, duyệt danh sách KOC. Người xem: chỉ xem.': 'Company owner: full control, manages members. Approver: edits data, approves KOC lists. Viewer: read-only.',
   'Mời trực tiếp bằng email Google': 'Invite directly by Google email',
   // ---- Companies ----

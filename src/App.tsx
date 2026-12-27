@@ -1141,7 +1141,7 @@ function WorkspaceRouter() {
   return <AppContent key={activeTenant.tenantId} />;
 }
 
-/** Quét QR xem thử: server chuyển tới /?hello=1 → hiện màn "Xin chào" 2 giây rồi vào hệ thống. */
+/** Quét QR DEMO: server chuyển tới /?hello=1 → hiện màn "Xin chào" 2 giây rồi vào hệ thống. */
 const useHelloOnce = () => {
   const [hello, setHello] = useState(() => new URLSearchParams(window.location.search).get('hello') === '1');
   const done = useCallback(() => {

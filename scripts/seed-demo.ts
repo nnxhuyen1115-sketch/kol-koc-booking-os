@@ -45,7 +45,7 @@ try {
   /* chưa có file */
 }
 if (password.length < 8) password = crypto.randomBytes(9).toString('base64url');
-const viewer = platform.upsertUser(VIEWER_EMAIL, 'Tài khoản xem thử');
+const viewer = platform.upsertUser(VIEWER_EMAIL, 'DEMO');
 createFrameworkAuth(db, {}).setPassword(viewer.userId, password);
 platform.setUsername(viewer.userId, VIEWER_USERNAME);
 scope.setMember(viewer.userId, ['viewer'], null);
@@ -185,7 +185,7 @@ fs.writeFileSync(qrTokenFile, qrToken + '\n', { mode: 0o600 });
 const qrHash = crypto.createHash('sha256').update(qrToken).digest('hex');
 if (process.argv.includes('--revoke-qr')) {
   db.prepare('UPDATE demo_links SET revoked_at = ? WHERE revoked_at IS NULL').run(new Date().toISOString());
-  console.log('Đã thu hồi mọi liên kết/QR xem thử.');
+  console.log('Đã thu hồi mọi liên kết/QR DEMO.');
 } else {
   db.prepare('INSERT INTO demo_links (token_hash, user_id, created_at) VALUES (?, ?, ?) ON CONFLICT(token_hash) DO UPDATE SET user_id = excluded.user_id, revoked_at = NULL').run(qrHash, viewer.userId, new Date().toISOString());
   const baseUrl = (process.env.DEMO_BASE_URL?.trim() || 'https://creator-flow.ipn.asia').replace(/\/+$/, '');
@@ -194,7 +194,7 @@ if (process.argv.includes('--revoke-qr')) {
   const out = process.env.DEMO_QR_OUT || path.join(path.dirname(dbPath), 'demo-qr.png');
   await QRCode.toFile(out, link, { width: 900, margin: 3, errorCorrectionLevel: 'M', color: { dark: '#9f1239', light: '#ffffff' } });
   fs.writeFileSync(path.join(path.dirname(dbPath), 'demo-qr-link.txt'), link + '\n', { mode: 0o600 });
-  console.log(`QR xem thử: ${out}`);
+  console.log(`QR DEMO: ${out}`);
 }
 
 // ---------- campaign của Booking AI (chỉ tạo khi chưa có) ----------
@@ -222,7 +222,7 @@ if (svc.listCampaigns().length === 0) {
 console.log(`Đã tạo/làm mới công ty "${TENANT_NAME}": ${products.length} sản phẩm, ${campaigns.length} chiến dịch, ${bookings.length} booking, ${created} chiến dịch Booking AI.`);
 fs.writeFileSync(
   credFile,
-  `Tài khoản xem thử Creator Flow (chỉ xem, dữ liệu minh hoạ)\nTên tài khoản: ${VIEWER_USERNAME}  (hoặc email: ${VIEWER_EMAIL})\nMật khẩu: ${password}\nĐăng nhập: gõ tên tài khoản hoặc email, kèm mật khẩu, ở trang đăng nhập.\n${owner ? `Chủ công ty Demo (xem và sửa): ${OWNER_EMAIL}\n` : `Chưa gán chủ cho Demo: ${OWNER_EMAIL} chưa có tài khoản. Đăng nhập Google một lần rồi chạy lại script.\n`}`,
+  `Tài khoản DEMO Creator Flow (chỉ xem, dữ liệu minh hoạ)\nTên tài khoản: ${VIEWER_USERNAME}  (hoặc email: ${VIEWER_EMAIL})\nMật khẩu: ${password}\nĐăng nhập: gõ tên tài khoản hoặc email, kèm mật khẩu, ở trang đăng nhập.\n${owner ? `Chủ công ty Demo (xem và sửa): ${OWNER_EMAIL}\n` : `Chưa gán chủ cho Demo: ${OWNER_EMAIL} chưa có tài khoản. Đăng nhập Google một lần rồi chạy lại script.\n`}`,
   { mode: 0o600 }
 );
 console.log(`Thông tin đăng nhập đã lưu ở ${credFile} (mode 600).`);
