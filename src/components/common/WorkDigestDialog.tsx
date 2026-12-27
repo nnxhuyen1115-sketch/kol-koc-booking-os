@@ -21,18 +21,20 @@ const todayKey = () => new Date().toISOString().slice(0, 10);
  */
 export const WorkDigestDialog: React.FC<Props> = ({ bookings, userName, scope, onGo }) => {
   const [open, setOpen] = useState(false);
+  // Quét QR xem thử (có ?hello=1): luôn nhắc, không phụ thuộc đã xem hôm nay chưa.
+  const [fromQr] = useState(() => new URLSearchParams(window.location.search).get('hello') === '1');
+  const [shown, setShown] = useState(false);
   const tasks = useMemo(() => buildBookingTasks(bookings, new Date()).filter((t) => !t.hidden).sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || (b.days ?? 0) - (a.days ?? 0)), [bookings]);
   const key = `cf.digest.${scope}`;
 
   useEffect(() => {
-    if (!tasks.length || open) return;
+    if (!tasks.length || open || shown) return;
     let seen = '';
     try { seen = localStorage.getItem(key) ?? ''; } catch { /* bỏ qua */ }
-    if (seen === todayKey()) return;
-    const afterSplash = new URLSearchParams(window.location.search).get('hello') === '1' ? 2800 : 1200;
-    const id = window.setTimeout(() => setOpen(true), afterSplash);
+    if (seen === todayKey() && !fromQr) return;
+    const id = window.setTimeout(() => { setShown(true); setOpen(true); }, fromQr ? 2800 : 1200);
     return () => window.clearTimeout(id);
-  }, [tasks.length, key, open]);
+  }, [tasks.length, key, open, shown, fromQr]);
 
   const close = () => {
     try { localStorage.setItem(key, todayKey()); } catch { /* bỏ qua */ }
@@ -75,7 +77,7 @@ export const WorkDigestDialog: React.FC<Props> = ({ bookings, userName, scope, o
         </ul>
         {tasks.length > 4 && <p className="px-6 pt-2 text-xs text-slate-400">{tt(`và ${tasks.length - 4} việc khác...`, `and ${tasks.length - 4} more...`)}</p>}
         <div className="flex justify-end gap-2 px-6 py-4">
-          <button onClick={close} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">{tt('Để sau', 'Later')}</button>
+          <button onClick={() => { close(); onGo('booking-operations'); }} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">{tt('Để sau', 'Later')}</button>
           <button onClick={() => { close(); onGo('agents'); }} className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-rose-700">{tt('Xem việc cần làm', 'View tasks')}</button>
         </div>
       </div>

@@ -125,20 +125,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     key={item.id}
                     id={`nav-${item.id}`}
                     onClick={() => onNavigate(item.id)}
-                    className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs font-medium rounded-lg transition-all gap-2 ${
+                    className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs font-medium rounded-lg transition-all duration-150 active:scale-[0.97] gap-2 ${
                       isActive
-                        ? 'bg-rose-50 text-rose-700 font-semibold ring-1 ring-inset ring-rose-100'
-                        : 'text-slate-600 hover:text-rose-700 hover:bg-white'
+                        ? 'bg-rose-500 text-white font-semibold shadow-sm shadow-rose-300/60'
+                        : 'text-slate-600 hover:text-rose-700 hover:bg-white active:bg-rose-500 active:text-white'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Icon className={`w-4 h-4 shrink-0 transition-colors ${isActive ? 'text-rose-500' : item.color}`} />
+                      <Icon className={`w-4 h-4 shrink-0 transition-colors ${isActive ? 'text-white' : item.color}`} />
                       <span className="truncate">{item.label}</span>
                     </div>
                     {item.badge && (
                       <span
                         className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium shrink-0 ${
-                          isActive ? 'bg-rose-100 text-rose-800' : (item.badgeColor || 'bg-slate-100 text-slate-600')
+                          isActive ? 'bg-white/90 text-rose-700' : (item.badgeColor || 'bg-slate-100 text-slate-600')
                         }`}
                       >
                         {item.badge}

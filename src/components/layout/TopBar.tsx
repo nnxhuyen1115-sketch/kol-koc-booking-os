@@ -25,6 +25,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ApprovalModal } from '../auth/ApprovalModal';
 import { ProductBadge } from '../common/ProductBadge';
 import { LanguageSwitch, tt } from '../../i18n';
+import { buildBookingTasks, PRIORITY_RANK } from '../../services/agentTasks';
 
 const renderRoleBadge = (role: UserRole | null | undefined, isOwner?: boolean, isSystemOwner?: boolean) => {
   if (isSystemOwner) return <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase bg-violet-50 text-violet-700">{tt('Admin hệ thống', 'System admin')}</span>;
@@ -201,6 +202,12 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   const [isCompanyDropdownOpen, setIsCompanyDropdownOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  // Việc còn dang dở (cùng nguồn với trang AI Agents và hộp nhắc việc khi vào hệ thống).
+  const openTasks = React.useMemo(
+    () => buildBookingTasks(bookings, new Date()).filter((t) => !t.hidden).sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || (b.days ?? 0) - (a.days ?? 0)),
+    [bookings]
+  );
+  const urgentTasks = openTasks.filter((t) => t.priority === 'urgent').length;
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [quickApprovalRequest, setQuickApprovalRequest] = useState<AccessRequest | null>(null);
   const [isSimulateOpen, setIsSimulateOpen] = useState(false);
@@ -319,7 +326,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       {/* Left: Workspace Switcher */}
       <div className="flex items-center gap-2 sm:gap-3">
         {onOpenMenu && (
-          <button type="button" aria-label={tt('Mở menu', 'Open menu')} onClick={onOpenMenu} className="lg:hidden rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50">
+          <button type="button" aria-label={tt('Ẩn/hiện menu', 'Show/hide menu')} title={tt('Ẩn/hiện menu', 'Show/hide menu')} onClick={onOpenMenu} className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50">
             <Menu className="w-5 h-5" />
           </button>
         )}
@@ -498,9 +505,9 @@ export const TopBar: React.FC<TopBarProps> = ({
             title={tt('Thông báo hệ thống', 'System notifications')}
           >
             <Bell className="w-4 h-4" />
-            {pendingRequestsCount + systemNotifications.length > 0 ? (
+            {pendingRequestsCount + systemNotifications.length + openTasks.length > 0 ? (
               <span className="absolute -top-1 -right-1 px-1.5 py-0.2 bg-rose-600 text-white rounded-full text-[10px] font-extrabold ring-2 ring-white animate-bounce">
-                {pendingRequestsCount + systemNotifications.length}
+                {pendingRequestsCount + systemNotifications.length + openTasks.length}
               </span>
             ) : (
               <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white" />
@@ -572,6 +579,29 @@ export const TopBar: React.FC<TopBarProps> = ({
                   </div>
                 ))}
 
+                {openTasks.length > 0 && (
+                  <div className="p-3 bg-rose-50/40">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-slate-900">{tt(`Việc chưa xong (${openTasks.length})`, `Open tasks (${openTasks.length})`)}</p>
+                      {urgentTasks > 0 && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700">{tt(`${urgentTasks} việc gấp`, `${urgentTasks} urgent`)}</span>}
+                    </div>
+                    <ul className="mt-2 space-y-1.5">
+                      {openTasks.slice(0, 5).map((t) => (
+                        <li key={t.id} className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="min-w-0 truncate"><b className="text-slate-800">{t.creator}</b> <span className="text-slate-500">· {t.title}</span></span>
+                          <span className={`shrink-0 rounded-full px-1.5 py-0.5 font-semibold ${t.priority === 'urgent' ? 'bg-red-50 text-red-700' : t.priority === 'high' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600'}`}>{t.meta}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <button
+                      onClick={() => { setIsNotificationsOpen(false); if (onNavigate) onNavigate('agents'); }}
+                      className="mt-2 text-[11px] font-semibold text-rose-600 hover:underline"
+                    >
+                      {tt('Xem tất cả việc cần làm →', 'View all tasks →')}
+                    </button>
+                  </div>
+                )}
+
                 {systemNotifications.map((notification) => (
                   <div key={notification.id} className="p-3 hover:bg-rose-50/30 transition-colors">
                     <div className="flex items-start justify-between gap-2">
@@ -584,7 +614,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                     <span className="text-[10px] text-slate-400 mt-1 block">{formatNotificationTime(notification.createdAt)}</span>
                   </div>
                 ))}
-                {systemNotifications.length === 0 && pendingRequests.length === 0 && (
+                {systemNotifications.length === 0 && pendingRequests.length === 0 && openTasks.length === 0 && (
                   <div className="p-5 text-center text-xs text-slate-400">{tt('Chưa có thông báo mới', 'No new notifications')}</div>
                 )}
               </div>

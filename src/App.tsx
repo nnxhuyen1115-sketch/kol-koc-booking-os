@@ -14,6 +14,7 @@ import {
 } from './types';
 import { creatorRepository, campaignRepository } from './services/storage';
 import { records, replaceCollection, type WorkspaceTenant } from './services/workspace';
+import { buildDemoOutreach } from './services/demoOutreach';
 import { WorkDigestDialog } from './components/common/WorkDigestDialog';
 import { CompanyChooser, LoginScreen, WelcomeSplash, WorkspaceLoading } from './components/auth/WorkspaceGate';
 import { LegacyDataImport } from './components/auth/LegacyDataImport';
@@ -140,6 +141,12 @@ function AppContent() {
   const [creators, setCreators] = useState<Creator[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sidebarHidden, setSidebarHidden] = useState(() => { try { return localStorage.getItem('cf.sidebarHidden') === '1'; } catch { return false; } });
+  const toggleMenu = () => {
+    if (window.matchMedia('(min-width: 1024px)').matches) {
+      setSidebarHidden((v) => { const n = !v; try { localStorage.setItem('cf.sidebarHidden', n ? '1' : '0'); } catch { /* bỏ qua */ } return n; });
+    } else setMenuOpen((v) => !v);
+  };
   const [outreachItems, setOutreachItems] = useState<OutreachMessageItem[]>([]);
   const [outreachQueueItems, setOutreachQueueItems] = useState<OutreachQueueItem[]>([]);
   const [activityLogs, setActivityLogs] = useState<ActivityLogItem[]>([]);
@@ -167,6 +174,13 @@ function AppContent() {
       replaceCollection(c, items).catch((e) => showToast('Chưa lưu được dữ liệu', e instanceof Error ? e.message : String(e), 'error'));
     }, 800);
   };
+  // Công ty Demo: tạo sẵn hàng đợi tiếp cận mẫu để màn hình không bị trống.
+  useEffect(() => {
+    if (!dataLoaded || activeTenant?.tenantId !== 'demo' || outreachQueueItems.length > 0 || creators.length === 0 || campaigns.length === 0) return;
+    const d = buildDemoOutreach(creators, campaigns, { id: activeTenant.tenantId, name: activeTenant.name }, currentUser.name || 'Huyền');
+    setOutreachQueueItems(d.queue); setOutreachItems(d.messages); setActivityLogs(d.logs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataLoaded, creators, campaigns]);
   const productsLoadedRef = useRef(false);
   useEffect(() => {
     if (!dataLoaded) return;
@@ -739,7 +753,7 @@ function AppContent() {
     <div className="flex h-screen bg-[#FAF8FF] text-slate-800 font-sans overflow-hidden antialiased">
       <WorkDigestDialog bookings={visibleBookings} userName={currentUser.name} scope={`${activeTenant?.tenantId ?? ''}.${me?.user.userId ?? ''}`} onGo={handleNavigate} />
       {/* Sidebar Navigation */}
-      <div className={`fixed inset-y-0 left-0 z-40 transition-transform duration-200 lg:static lg:translate-x-0 ${menuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <div className={`fixed inset-y-0 left-0 z-40 transition-transform duration-200 ${sidebarHidden ? 'lg:hidden' : 'lg:static lg:translate-x-0'} ${menuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
       <Sidebar
         currentRoute={currentRoute}
         onNavigate={(route) => { setMenuOpen(false); handleNavigate(route); }}
@@ -755,7 +769,7 @@ function AppContent() {
       <div className="flex-1 flex flex-col min-w-0 w-full overflow-hidden">
         {/* Top Bar with Workspace Switcher, Global Search, Notifications */}
         <TopBar
-          onOpenMenu={() => setMenuOpen(true)}
+          onOpenMenu={toggleMenu}
           activeCompany={activeCompany}
           companies={companies}
           onSwitchCompany={handleSwitchCompany}
