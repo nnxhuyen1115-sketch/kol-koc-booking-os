@@ -338,7 +338,7 @@ async function startServer() {
       const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
       const response = await ai.models.generateContent({
         model: 'gemini-2.5-flash',
-        contents: `Bạn là Booking Copilot cho đội vận hành KOC/KOL. Trả lời bằng tiếng Việt, ngắn gọn, chính xác. Không dùng Markdown, không dùng dấu **, không bịa dữ liệu.\n\nNgữ cảnh hiện tại:\n${context || 'Không có ngữ cảnh bổ sung.'}\n\nCâu hỏi: ${query}`
+        contents: `Bạn là Booking Copilot cho đội vận hành KOC/KOL. Trả lời bằng tiếng Việt, ngắn gọn, chính xác. Dịch mọi trạng thái sang tiếng Việt dễ hiểu (ví dụ contacted = đã liên hệ, replied = đã phản hồi, ready_to_contact = sẵn sàng liên hệ, shipping_updated = đã cập nhật vận đơn, posted = đã đăng bài, completed = hoàn thành), không viết trạng thái tiếng Anh dạng mã. Trình bày theo đúng khuôn: dòng đầu là 1 câu tóm tắt kết quả (có số liệu); sau đó mỗi ý một dòng bắt đầu bằng \"- \", dạng \"Tên creator — việc cần làm hoặc tình trạng\" (tối đa 8 dòng); dòng cuối (nếu cần) bắt đầu bằng \"Gợi ý:\" nêu 1 bước nên làm tiếp. Không viết đoạn văn dài. Không dùng Markdown, không dùng dấu **, không bịa dữ liệu.\n\nNgữ cảnh hiện tại:\n${context || 'Không có ngữ cảnh bổ sung.'}\n\nCâu hỏi: ${query}`
       });
       const text = response.text?.trim();
       if (!text) return res.status(502).json({ message: 'Gemini chưa trả về nội dung.' });

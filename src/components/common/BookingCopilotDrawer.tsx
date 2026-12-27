@@ -20,8 +20,9 @@ import {
   Clock,
   ShieldCheck
 } from 'lucide-react';
-import { Creator, Campaign, Company, NavigationRoute } from '../../types';
-import { currentUser } from '../../data/currentUser';
+import { Creator, Campaign, Company, NavigationRoute, BookingRecord } from '../../types';
+import { useAuth } from '../../context/AuthContext';
+import { buildBookingTasks } from '../../services/agentTasks';
 import { aiChatHistoryStore } from '../../services/aiChatHistory';
 
 export interface CopilotContext {
@@ -52,6 +53,7 @@ interface BookingCopilotDrawerProps {
   activeCompany: Company;
   creators: Creator[];
   campaigns: Campaign[];
+  bookings?: BookingRecord[];
   onNavigate: (route: NavigationRoute) => void;
   onSelectCreator?: (creator: Creator) => void;
   initialPrompt?: string | null;
@@ -62,6 +64,46 @@ interface BookingCopilotDrawerProps {
 // from assistant replies so users never see raw ** characters.
 const cleanCopilotText = (text: string) => text.replace(/\*\*/g, '');
 
+const BULLET = /^\s*(?:[-•*]|\d{1,2}[.)])\s+(.*)$/;
+
+/** Hiển thị câu trả lời của AI: câu tóm tắt, danh sách có chấm tròn (tên đậm), khung gợi ý ở cuối. */
+const RichReply: React.FC<{ text: string }> = ({ text }) => {
+  const lines = cleanCopilotText(text).split('\n').map((l) => l.trimEnd()).filter((l) => l.trim());
+  const blocks: Array<{ kind: 'p' | 'tip'; text: string } | { kind: 'list'; items: string[] }> = [];
+  for (const line of lines) {
+    const m = BULLET.exec(line);
+    if (m) {
+      const last = blocks[blocks.length - 1];
+      if (last && last.kind === 'list') last.items.push(m[1]);
+      else blocks.push({ kind: 'list', items: [m[1]] });
+    } else if (/^(gợi ý|lưu ý|đề xuất)\s*:/i.test(line.trim())) blocks.push({ kind: 'tip', text: line.trim() });
+    else blocks.push({ kind: 'p', text: line.trim() });
+  }
+  const renderItem = (it: string) => {
+    const sep = /\s[—–-]\s|:\s/.exec(it);
+    if (!sep || sep.index < 2) return <span>{it}</span>;
+    return <><b className="font-semibold text-slate-900">{it.slice(0, sep.index)}</b><span className="text-slate-500"> · {it.slice(sep.index + sep[0].length)}</span></>;
+  };
+  return (
+    <div className="space-y-2 text-[13px] leading-relaxed">
+      {blocks.map((b, i) => b.kind === 'list' ? (
+        <ul key={i} className="space-y-1.5">
+          {b.items.map((it, j) => (
+            <li key={j} className="flex items-start gap-2 rounded-xl bg-rose-50/60 px-3 py-2">
+              <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400" />
+              <span className="min-w-0 break-words">{renderItem(it)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : b.kind === 'tip' ? (
+        <p key={i} className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">{b.text}</p>
+      ) : (
+        <p key={i} className={i === 0 ? 'font-semibold text-slate-900' : 'text-slate-700'}>{b.text}</p>
+      ))}
+    </div>
+  );
+};
+
 export const BookingCopilotDrawer: React.FC<BookingCopilotDrawerProps> = ({
   isOpen,
   onClose,
@@ -69,11 +111,13 @@ export const BookingCopilotDrawer: React.FC<BookingCopilotDrawerProps> = ({
   activeCompany,
   creators,
   campaigns,
+  bookings = [],
   onNavigate,
   onSelectCreator,
   initialPrompt,
   onShowToast
 }) => {
+  const { currentUser } = useAuth();
   const [activeTab, setActiveTab] = useState<'chat' | 'suggestions' | 'history'>('chat');
   const [inputQuery, setInputQuery] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -139,15 +183,15 @@ export const BookingCopilotDrawer: React.FC<BookingCopilotDrawerProps> = ({
 
     let greetingText = '';
     if (context.type === 'creator' && context.creator) {
-      greetingText = `Chào Xuân Huyền! Bạn đang xem hồ sơ của **@${context.creator.username}** (${context.creator.fullName}). Tôi có thể giúp bạn tra cứu lịch sử hợp tác, tính toán độ phù hợp sản phẩm, hoặc soạn tin nhắn tiếp cận riêng cho KOC này.`;
+      greetingText = `Chào ${currentUser.name}! Bạn đang xem hồ sơ của **@${context.creator.username}** (${context.creator.fullName}). Tôi có thể giúp bạn tra cứu lịch sử hợp tác, tính toán độ phù hợp sản phẩm, hoặc soạn tin nhắn tiếp cận riêng cho KOC này.`;
     } else if (context.type === 'campaign' && context.campaign) {
-      greetingText = `Chào Xuân Huyền! Bạn đang theo dõi chiến dịch **${context.campaign.name}**. Tôi có thể tóm tắt tiến độ, kiểm tra các KOC còn thiếu để đạt mục tiêu 50 KOC, hoặc quét các bạn đang trễ lịch Air.`;
+      greetingText = `Chào ${currentUser.name}! Bạn đang theo dõi chiến dịch **${context.campaign.name}**. Tôi có thể tóm tắt tiến độ, kiểm tra các KOC còn thiếu để đạt mục tiêu 50 KOC, hoặc quét các bạn đang trễ lịch Air.`;
     } else if (context.type === 'product') {
       greetingText = `Chào bạn! Tôi có thể quét danh sách creator phù hợp nhất với sản phẩm này dựa trên tệp người theo dõi và phong cách review.`;
     } else if (context.type === 'outreach') {
       greetingText = `Chào bạn! Tôi có thể giúp rà soát tin nhắn đã gửi quá 48h, xác định 18 creator cần follow-up, và tối ưu văn phong tiếp cận.`;
     } else if (context.type === 'datahub') {
-      greetingText = `Chào Xuân Huyền! Bạn đang ở trung tâm **Data Hub & Sync Center**. Tôi có thể hỗ trợ rà soát mapping 20 cột Excel, giải thích lỗi đồng bộ Google Sheet hoặc hướng dẫn làm giàu dữ liệu từ Kalodata sang Outreach.`;
+      greetingText = `Chào ${currentUser.name}! Bạn đang ở trung tâm **Data Hub & Sync Center**. Tôi có thể hỗ trợ rà soát mapping 20 cột Excel, giải thích lỗi đồng bộ Google Sheet hoặc hướng dẫn làm giàu dữ liệu từ Kalodata sang Outreach.`;
     } else {
       greetingText = `Xin chào ${currentUser.name}! Tôi là **Trợ lý AI** – Trợ lý AI đồng hành quản lý KOC/KOL cho **${activeCompany.name}**.\n\nTôi có thể giúp bạn kiểm tra danh sách KOC cần follow-up, rà soát mã vận đơn, cảnh báo lịch Air và tóm tắt tiến độ chiến dịch.`;
     }
@@ -291,7 +335,10 @@ export const BookingCopilotDrawer: React.FC<BookingCopilotDrawerProps> = ({
         context.campaign ? `Campaign: ${context.campaign.name}` : '',
         `Số creator đang có: ${creators.length}`,
         `Số campaign đang có: ${campaigns.length}`,
-        `Dữ liệu creator thật (JSON): ${JSON.stringify(creatorSummary)}`
+        `Dữ liệu creator thật (JSON): ${JSON.stringify(creatorSummary)}`,
+        bookings.length ? `Số booking: ${bookings.length}. Chưa có mã vận đơn: ${bookings.filter((b) => !b.trackingCode?.trim()).length}. Đã Air: ${bookings.filter((b) => b.publishedContentUrl?.trim() || b.actualPostDate?.trim()).length}.` : '',
+        bookings.length ? `Booking chưa có mã vận đơn (JSON): ${JSON.stringify(bookings.filter((b) => !b.trackingCode?.trim()).slice(0, 25).map((b) => ({ creator: b.creatorName || b.creatorId, product: b.productName, pic: b.ownerPic, campaign: b.campaignName })))}` : '',
+        bookings.length ? `Việc đang tồn đọng, gấp nhất trước (JSON): ${JSON.stringify(buildBookingTasks(bookings, new Date()).filter((t) => !t.hidden).slice(0, 25).map((t) => ({ creator: t.creator, viec: t.title, tinhTrang: t.meta, uuTien: t.priority, pic: t.owner, product: t.product })))}` : ''
       ].filter(Boolean).join('\n');
       const response = await fetch('/api/booking-copilot', {
         method: 'POST',
@@ -474,9 +521,7 @@ export const BookingCopilotDrawer: React.FC<BookingCopilotDrawerProps> = ({
                             : 'bg-white text-slate-800 border border-rose-100/90 shadow-2xs rounded-tl-xs'
                         }`}
                       >
-                        <div className="whitespace-pre-line break-words">
-                          {isUser ? msg.text : cleanCopilotText(msg.text)}
-                        </div>
+                        {isUser ? <div className="whitespace-pre-line break-words">{msg.text}</div> : <RichReply text={msg.text} />}
 
                         {/* Copy helper button for assistant message */}
                         {!isUser && (

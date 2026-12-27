@@ -1079,6 +1079,7 @@ function AppContent() {
         activeCompany={activeCompany}
         creators={uniqueDisplayCreators}
         campaigns={campaigns}
+        bookings={visibleBookings}
         initialPrompt={copilotInitialPrompt}
         onSelectCreator={(c) => {
           setSelectedCreator(c);
