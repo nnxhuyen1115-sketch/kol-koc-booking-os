@@ -403,7 +403,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       {/* Middle: Global Search */}
-      <div className="flex-1 max-w-md mx-2 sm:mx-4">
+      <div className="hidden sm:block flex-1 max-w-md mx-2 sm:mx-4">
         <div className="relative" ref={searchContainerRef}>
           <Search className="pointer-events-none w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -628,14 +628,14 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           id="help-button"
           onClick={handleHelp}
-          className="p-2 rounded-xl text-slate-500 hover:text-rose-700 hover:bg-rose-50/50 transition-colors"
+          className="hidden sm:block p-2 rounded-xl text-slate-500 hover:text-rose-700 hover:bg-rose-50/50 transition-colors"
           title={tt('Hướng dẫn & Trợ giúp', 'Guides & Help')}
         >
           <HelpCircle className="w-4 h-4" />
         </button>
 
         {/* Vertical Divider */}
-        <div className="h-5 w-px bg-rose-100" />
+        <div className="hidden sm:block h-5 w-px bg-rose-100" />
 
         {/* User Profile & Role Switcher Menu */}
         <div className="relative" ref={userMenuRef}>
